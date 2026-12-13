@@ -35,7 +35,7 @@
 
 旧版の初期構成のままの統合パネルだけを初回起動時に更新します。既存の投稿とパネルのIDは維持します。独自構成で5項目にしたい場合は管理画面の「表示する機能」で上記の項目を選んでください。DBは移行011のままです。
 
-[画面のデザイン見本](docs/ui-beta6/main.png) は `python -m bot.ui_preview` で一時DBから再生成できます。端末によってDiscordの文字幅やボタン配置は異なります。
+画面見本は `python -m bot.ui_preview` で一時DBから生成できます。端末によってDiscordの文字幅やボタン配置は異なります。
 
 管理者が `/admin` → **常設パネル管理** から種類を選び、既存のテキストチャンネルを指定します。表示機能を選び、必要に応じて「文面・色・順序・間隔」で調整します。番号を `3 1 2` と入力すると3番目のボタンが先頭になります。「配置・修復の確認」→「配置・更新を確定」で投稿します。
 
@@ -77,9 +77,9 @@
 
 ## UPDATE 12 ｜ Windows実機検証
 
-検証専用の起動方法を追加しました。現在の判定は [実機検証記録](DISCORD_LIVE_TEST_REPORT.md)、修正と自動試験は [UPDATE12_RESULT.md](UPDATE12_RESULT.md) を参照してください。実際のDiscord画面は未確認です。
+実機検証には通常版と分離した検証専用の起動方法を使います。
 
-1. [ユーザー操作一覧](USER_TEST_CHECKLIST.md) に沿って、検証用Botと専用サーバーを用意します。検証用の `.env.live` には DISCORD_TOKEN、GUILD_ID、任意で DISCORD_APPLICATION_ID を設定します。ファイルの値が同名の環境変数より優先されます。通常の `.env` は読み込みません。
+1. [実機チェックリスト](LIVE_TEST_CHECKLIST.md) に沿って、検証用Botと専用サーバーを用意します。検証用の `.env.live` には DISCORD_TOKEN、GUILD_ID、任意で DISCORD_APPLICATION_ID を設定します。ファイルの値が同名の環境変数より優先されます。通常の `.env` は読み込みません。
 2. Python 3.12の依存関係を導入した仮想環境でプロジェクト直下から実行します。最初のコマンドは通信しません。アプリIDがない場合は招待URL生成時にBotでログインします。
 
 ```powershell
@@ -89,7 +89,7 @@ python -m bot.live --invite
 
 3. [DiscordのBot招待](https://docs.discord.com/developers/topics/oauth2) で対象を確認して認可し、[Gateway Intents](https://docs.discord.com/developers/events/gateway) を有効にした後で `python -m bot.live --connect` を実行します。同じアプリの対象ギルドにあるコマンドを同期するため、必ず専用アプリを使います。停止はCtrl+Cです。
 4. 検証時のデータは `data/live-test/`、ログは `logs/live-test/` に固定します。別サーバーの検証DBは拒否します。モデレーションの処罰と自動適用は無効です。参加者の同意がある専用サーバーだけを使用します。
-5. 端末操作は本人が行います。[Interaction初期応答の期限](https://docs.discord.com/developers/interactions/receiving-and-responding) とボタンの操作期限を区別し、応答遅れや画像送信の問題を記録してください。[残課題](REMAINING_ISSUES.md) も参照してください。
+5. 端末操作は本人が行います。[Interaction初期応答の期限](https://docs.discord.com/developers/interactions/receiving-and-responding) とボタンの操作期限を区別し、応答遅れや画像送信の問題を記録してください。
 
 ## UPDATE 11 ｜ 本番運用基盤
 
@@ -103,7 +103,7 @@ python -m bot.live --invite
 
 | ガイド | 内容 |
 | --- | --- |
-| [検証結果](UPDATE11_RESULT.md) | 自動テスト・未検証項目・ローカル配布物 |
+| [移行計画](MIGRATION_PLAN.md) | DB移行・切替条件・障害時の手順 |
 | [初期配備](DEPLOYMENT_GUIDE.md) | OS別の準備、専用ユーザー、systemd |
 | [Discord設定](DISCORD_SETUP_GUIDE.md) | 招待・Intents・権限と認証情報 |
 | [実機検証](LIVE_TEST_CHECKLIST.md) | 全21コマンド、障害復旧と保守 |
@@ -152,7 +152,7 @@ python -m bot.live --invite
 - 送信先は管理者とBotだけが閲覧できる通常のテキストチャンネルに限定します。Botにチャンネル閲覧、メッセージ送信、埋め込みリンク、履歴閲覧を許可してください。Administratorは不要です。権限・名簿を確認できない間は送信しません。
 - 配信は1分ごとに確認し、停止中に期限が来た分は復帰後に処理します。送信前にDBで期間を予約し、失敗時は最大1時間間隔で再試行します。送信中断時は10分の予約期間後にフッター識別子とBot投稿履歴を照合します。履歴照合に失敗すると送信を保留します。手動で送信済み投稿を削除すると照合できない場合があります。配信設定の変更は以前の未送信予約を停止します。
 
-検証内容と画像一覧は [UPDATE10_RESULT.md](UPDATE10_RESULT.md) を参照してください。
+表示例は [分析の概要](docs/analytics-overview.png) を参照してください。
 
 ## UPDATE 09 ｜ 月間シーズン・ランキング
 
@@ -188,7 +188,7 @@ python -m bot.live --invite
 - 「報酬・販売」では6段階をカンマで区切ります。種類は `collection,theme,background,frame,title,collection` が初期値です。5段階目は称号固定です。上位3名の専用品を手動販売する機能や、個人の順位・配布内容を変える機能はありません。
 - 毎月、期間限定店に背景8,000 C・テーマ10,000 C・フレーム12,000 Cを追加します。一般販売品はショップ管理で期間を再設定して復刻できます。月間専用報酬は復刻販売できません。月間素材はSQLite内に固定し、バックアップに含めます。
 - 現在入手可能な品の収集率には販売期間内の品、日替わり候補、無料抽選が有効な品を使います。購入者個人の残高・レベルは分母に影響しません。全体収集率、対象月の限定品収集率、実績の「現行常設品コンプリート」は別の指標です。
-- 確定済みの月では、累計・残高・収集率・実績の各値は確定処理時点の記録です。月間XP・獲得通貨・有効活動は対象月の記録を集計します。運用試算は `python -m bot.seasons.simulate`、見本画像は `python -m bot.seasons.preview` で再生成できます。[検証報告](UPDATE09_RESULT.md) を参照してください。
+- 確定済みの月では、累計・残高・収集率・実績の各値は確定処理時点の記録です。月間XP・獲得通貨・有効活動は対象月の記録を集計します。運用試算は `python -m bot.seasons.simulate`、見本画像は `python -m bot.seasons.preview` で再生成できます。
 
 ## UPDATE 08 ｜ プロフィール・実績・称号
 
@@ -230,7 +230,7 @@ python -m bot.live --invite
 
 - Pillowで1600×900のPNGを生成します。メイリオまたはNoto Sans CJKを推奨します。Linuxでは下記のフォント導入手順を参照してください。任意のURLやユーザーのアップロード画像を読み込む機能はありません。
 - カードの同時生成は2枚、画像キャッシュは合計24 MiB・120秒です。本人用と他人用を別に保持し、設定変更で破棄します。アバターはDiscordの256px版を3秒以内に取得し、不正な形式・サイズ・失敗時は代替画像を使います。
-- `python -m bot.profile.preview` で架空データの確認画像7点を再生成できます。[検証結果と画像一覧](UPDATE08_RESULT.md) を参照してください。
+- `python -m bot.profile.preview` で架空データの確認画像7点を再生成できます。
 
 ## UPDATE 07 ｜ ショップと図鑑
 
@@ -263,7 +263,7 @@ python -m bot.live --invite
 - 期間は日本時間で入力します。初回起動月の季節品とイベント品は当月末まで、転生1回以上の紋章は導入月の初日から1年間です。UPDATE 09から毎月の高級装飾3点は自動登録されます。その他の商品は管理画面で追加してください。分解額は割引後価格と過去の最安購入額の両方未満に限ります。個人への付与・削除操作はありません。
 - 装飾ロールはサーバー側で専用品を用意し、常設または期間限定店にIDで登録します。ロール権限とチャンネル上書きはすべて空にしてください。Botより下位で、外部連携管理外のロールだけが対象です。サーバー所有者やBot以上のメンバーは購入・装備できません。登録したロールは手動付与や権限用途に転用しないでください。
 - 購入後の装備操作で同期要求を保存し、Discord側の更新に失敗した場合は約1分ごとに再試行します。約10分ごとに状態を照合します。権限や階層の変更で保留になった場合はサーバー側を確認してください。ロール削除時は販売・装備を停止して購入履歴を保持します。自動再作成や自動返金は行いません。
-- `python -m bot.shop.simulate` で [9条件の試算](docs/shop-simulation.csv) を再現できます。[結果・価格設計](UPDATE07_RESULT.md) を参照してください。
+- `python -m bot.shop.simulate` で [9条件の試算](docs/shop-simulation.csv) を再現できます。
 
 ## UPDATE 06 ｜ デイリー報酬・ミッション
 
@@ -308,7 +308,7 @@ python -m bot.live --invite
 
 ### 30日間の検証
 
-`python -m bot.missions.simulate` で [5モデルの試算CSV](docs/mission-simulation.csv) を再現できます。標準活動で達成可能分を受け取ると初回転生は29日目でした。暦上の週の数、50％・75％の条件、[達成確率別の期待値](docs/mission-expectation.csv) は [UPDATE06_RESULT.md](UPDATE06_RESULT.md) にまとめています。
+`python -m bot.missions.simulate` で [5モデルの試算CSV](docs/mission-simulation.csv) を再現できます。標準活動で達成可能分を受け取ると初回転生は29日目でした。[達成確率別の期待値](docs/mission-expectation.csv) も確認できます。
 
 ## UPDATE 05 ｜ サーバー通貨
 
