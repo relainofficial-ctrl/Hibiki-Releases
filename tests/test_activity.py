@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import sqlite3
 import tempfile
@@ -43,6 +44,7 @@ class Statistics(unittest.IsolatedAsyncioTestCase):
         self.i = NS(user=NS(id=1, display_name="Test"), client=self.bot, guild_id=12,
                     response=AsyncMock(), edit_original_response=AsyncMock(),
                     permissions=discord.Permissions.all())
+        self.i.guild=GuildStub(id=12,owner_id=self.i.user.id,get_member=lambda _:None)
         self.i.response.is_done = lambda: False
 
     async def totals(self, period="all", channel=None, uid=1):
@@ -212,7 +214,7 @@ class Statistics(unittest.IsolatedAsyncioTestCase):
         another = Ledger(self.db, 12, self.dispatch)
         await another.load()
         self.assertEqual(another.cfg["minimum"], 4)
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         for view in (Dashboard(1), Edit(1, self.l, "limits")):
             self.assertFalse(await view.interaction_check(self.i))
 

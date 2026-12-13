@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import sqlite3
 import tempfile
@@ -76,6 +77,7 @@ class Rewards(unittest.IsolatedAsyncioTestCase):
         self.bot.get_cog = lambda name: self.cog if name == "Growth" else NS(ledger=self.ledger)
         self.i = NS(client=self.bot, guild_id=12, user=self.member, permissions=discord.Permissions.all(),
                     response=AsyncMock(), edit_original_response=AsyncMock())
+        self.i.guild=GuildStub(id=12,owner_id=self.i.user.id,get_member=lambda _:None)
         self.i.response.is_done = lambda: False
 
     def sql(self, statement, params=()):
@@ -230,11 +232,11 @@ class Rewards(unittest.IsolatedAsyncioTestCase):
         self.member.send.assert_awaited_once()
 
     async def test_admin_checks(self):
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         cfg = (0, 1, 15, 5)
         for view in (Admin(1, cfg), Rates(1, cfg), Apply(1, 0, cfg[1:])):
             self.assertFalse(await view.interaction_check(self.i))
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         modal = Rates(1, cfg)
         self.assertTrue(await modal.interaction_check(self.i))
         for child, value in zip(modal.children, ["1", "25", "10"]):

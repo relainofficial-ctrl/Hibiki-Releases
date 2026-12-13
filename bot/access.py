@@ -4,6 +4,7 @@ from contextvars import ContextVar
 
 import discord
 from discord import app_commands
+from bot.permissions import can, requires
 
 screen_path=ContextVar('screen_path',default=None)
 
@@ -18,16 +19,12 @@ async def private(interaction, text):
         logging.warning("応答を送信できませんでした。")
 
 
-def is_admin(interaction):
-    return interaction.permissions.administrator
-
-
 async def authorize(interaction, *, admin=False, owner=None):
     if interaction.guild_id != interaction.client.config.guild_id:
         await private(interaction, "このサーバーでは利用できません。")
     elif owner is not None and interaction.user.id != owner:
         await private(interaction, "操作できるのは実行者だけです。")
-    elif admin and not is_admin(interaction):
+    elif admin and not await can(interaction,admin):
         await private(interaction, "管理者権限が必要です。")
     else:
         return True
@@ -99,7 +96,7 @@ class Panel(discord.ui.View):
     async def interaction_check(self, interaction):
         if time.time()>=self.deadline:
             if not getattr(interaction,"data",None):
-                await private(interaction,"操作期限が切れました。コマンドを開き直してください。")
+                await private(interaction,"操作期限が切れました。常設パネルから開き直してください。")
             return False
         valid=await authorize(interaction, owner=self.owner, admin=self.admin)
         if valid:

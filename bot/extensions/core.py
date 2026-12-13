@@ -8,7 +8,8 @@ from discord.ext import commands
 
 from bot import VERSION
 from bot.profile.model import LIST_MODES
-from bot.access import Panel, is_admin
+from bot.access import Panel, requires, authorize
+from bot.permissions import grants
 
 
 def card(bot, title, body):
@@ -58,31 +59,46 @@ async def status(bot, title="稼働状態"):
 
 
 async def home(i):
-    await i.response.defer()
-    await i.edit_original_response(content=None,attachments=[],view=AdminPanel(i.user.id),
-                                   embed=await status(i.client,"管理パネル"))
+    if not await authorize(i,admin="hub"):
+        return
+    await i.response.defer(ephemeral=True)
+    allowed=await grants(i)
+    embed=(await status(i.client,"管理パネル") if "system" in allowed
+           else card(i.client,"管理パネル","利用できる項目を選択してください。"))
+    await i.edit_original_response(content=None,attachments=[],view=AdminPanel(i.user.id,allowed),embed=embed)
 
 
 class AdminPanel(Panel):
-    def __init__(self, owner):
-        super().__init__(owner, admin=True)
-        from .navigation import ADMIN_GROUPS,route
+    def __init__(self, owner, allowed=None):
+        super().__init__(owner, admin="hub")
+        from .navigation import route
         self.navigation=False
         self.clear_items()
         self.add_item(self.refresh)
-        self.add_item(self.moderation)
-        self.add_item(self.diagnose)
-        menu=discord.ui.Select(row=1,placeholder="設定・履歴を開く",options=[
-            discord.SelectOption(value=k,label=f"{group}　／　{v}") for group,items in ADMIN_GROUPS.items() for k,v in items.items() if k not in ("moderation","system")])
-        async def open_category(i):
-            await route(i,menu.values[0])
-        menu.callback=open_category
-        self.add_item(menu)
+        from .navigation import ADMIN
+        if allowed is None:
+            allowed=set(ADMIN)
+        if "moderation" in allowed:
+            self.add_item(self.moderation)
+        if "system" in allowed:
+            self.add_item(self.diagnose)
+        if not allowed-{"moderation","system"}:
+            return
+        for row,group in enumerate((("access","members","panels","backup"),
+                ("logs","operations","analytics","activity"),("growth","missions","seasons","achievements"),
+                ("economy","shop","profiles")),1):
+            for key in group:
+                if key not in allowed:
+                    continue
+                async def visit(i,k=key):
+                    await route(i,k)
+                b=discord.ui.Button(label=ADMIN[key],row=row)
+                b.callback=visit
+                self.add_item(b)
 
     @discord.ui.button(label="更新", style=discord.ButtonStyle.primary)
     async def refresh(self, interaction, button):
-        await interaction.response.defer()
-        await interaction.edit_original_response(embed=await status(interaction.client, "管理パネル"))
+        await home(interaction)
 
     @discord.ui.button(label="詳細診断")
     async def diagnose(self,i,button):
@@ -92,7 +108,8 @@ class AdminPanel(Panel):
     @discord.ui.button(label="モデレーション", style=discord.ButtonStyle.secondary)
     async def moderation(self, interaction, button):
         from bot.moderation.panel import show
-        await show(interaction)
+        if await authorize(interaction,admin="moderation"):
+            await show(interaction)
 
     @discord.ui.button(label="活動統計", style=discord.ButtonStyle.secondary)
     async def activity(self, interaction, button):
@@ -185,6 +202,14 @@ class Settings(Panel):
                 "season":[self.seasons],"display":[self.layout_choice,self.choose]}
         for item in groups.get(category,[]):
             self.add_item(item)
+        if not category:
+            from bot.panels import open_private
+            for key,title in (("menu","全機能"),("help","利用案内"),("ping","接続診断")):
+                async def visit(i,k=key):
+                    await open_private(i,k,parent="settings")
+                b=discord.ui.Button(label=title,row=1)
+                b.callback=visit
+                self.add_item(b)
         if category:
             async def back(i):
                 await self.render(i,None)
@@ -308,19 +333,15 @@ class Core(commands.Cog):
             embed=card(interaction.client, "応答速度", f"Gateway　**{value}**"), ephemeral=True)
 
     @app_commands.command(name="status", description="稼働状態とバージョンを表示")
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_admin)
+    @app_commands.check(requires("system"))
     async def show_status(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         await interaction.edit_original_response(embed=await status(interaction.client))
 
     @app_commands.command(description="稼働状態・モデレーション・活動統計・育成・経済・ミッションを管理")
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_admin)
+    @app_commands.check(requires("hub"))
     async def admin(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True)
-        await interaction.edit_original_response(
-            embed=await status(interaction.client, "管理パネル"), view=AdminPanel(interaction.user.id))
+        await home(interaction)
 
     @app_commands.command(description="ヘルプの表示形式・公開範囲・通貨・育成とミッションの通知を設定")
     async def settings(self, interaction: discord.Interaction):

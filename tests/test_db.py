@@ -23,13 +23,13 @@ class Storage(unittest.IsolatedAsyncioTestCase):
     async def test_wal_reopen(self):
         await self.db.initialize(12)
         self.assertEqual(self.query("PRAGMA journal_mode"), [("wal",)])
-        self.assertEqual(self.query("SELECT version FROM schema_migrations ORDER BY version"), [(1,), (2,), (3,), (4,), (5,), (6,), (7,), (8,), (9,), (10,), (11,)])
+        self.assertEqual(self.query("SELECT version FROM schema_migrations ORDER BY version"), [(1,), (2,), (3,), (4,), (5,), (6,), (7,), (8,), (9,), (10,), (11,), (12,)])
         self.assertEqual(self.query("SELECT guild_id FROM guild_settings"), [("12",)])
         self.assertTrue(await self.db.healthy())
 
     async def test_rollback_and_digest(self):
         folder = copytree(MIGRATIONS, self.db.path.parent / "sql")
-        bad = folder / "012_bad.sql"
+        bad = folder / "013_bad.sql"
         bad.write_text("CREATE TABLE unwanted(x);\nINVALID SQL;")
         with self.assertRaises(sqlite3.Error):
             await self.db.initialize(12, folder)

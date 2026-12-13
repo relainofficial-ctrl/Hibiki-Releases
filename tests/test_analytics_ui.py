@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import tempfile
 import unittest
@@ -25,6 +26,7 @@ class Interface(unittest.IsolatedAsyncioTestCase):
             await self.bot.setup_hook()
         self.i=NS(client=self.bot,guild_id=12,user=NS(id=44,display_name="テスト"),
             permissions=discord.Permissions.all(),response=AsyncMock(),edit_original_response=AsyncMock())
+        self.i.guild=GuildStub(id=12,owner_id=self.i.user.id,get_member=lambda _:None)
         self.i.response.is_done=lambda:False
         self.s=self.bot.get_cog("AnalyticsSystem").store
 
@@ -63,11 +65,11 @@ class Interface(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(panel["attachments"][0].filename,"chart.png")
         view=panel["view"]
         self.validate(view)
-        self.i.permissions.administrator=False
+        self.i.guild.owner_id = 99999
         self.assertFalse(await view.interaction_check(self.i))
         cmd=self.bot.tree.get_command("analytics",guild=self.bot.target)
         self.assertFalse(await cmd._check_can_run(self.i))
-        self.i.permissions.administrator=True
+        self.i.guild.owner_id = self.i.user.id
         self.i.user.id=84
         self.assertFalse(await view.interaction_check(self.i))
 
@@ -84,7 +86,7 @@ class Interface(unittest.IsolatedAsyncioTestCase):
         self.validate(view)
 
     async def test_menu_and_settings(self):
-        self.i.permissions.administrator=False
+        self.i.guild.owner_id = 99999
         view=(await self.invoke("menu"))["view"]
         self.validate(view)
         select=view.children[0]

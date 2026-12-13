@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import shutil
 import tempfile
@@ -387,6 +388,7 @@ class ShopTests(unittest.IsolatedAsyncioTestCase):
         bot = NS(config=NS(guild_id=12,name="Test"),get_cog=lambda name:cog)
         i = NS(client=bot,user=NS(id=1),guild_id=12,response=AsyncMock(),edit_original_response=AsyncMock(),
                permissions=discord.Permissions(administrator=True))
+        i.guild=GuildStub(id=12,owner_id=i.user.id,get_member=lambda _:None)
         i.response.is_done = lambda:False
         return i
 
@@ -401,7 +403,7 @@ class ShopTests(unittest.IsolatedAsyncioTestCase):
         await form.on_submit(i)
         confirmation = i.edit_original_response.await_args.kwargs["view"]
         self.assertIsNot(view,confirmation)
-        i.permissions.administrator = False
+        i.guild.owner_id = 99999
         for panel in (view,form,confirmation):
             self.assertFalse(await panel.interaction_check(i))
         self.assertEqual((await self.s.config())[0],1)

@@ -19,11 +19,12 @@ from bot.studio import banner
 
 NAMES=dict(mypage="マイページ",profile="プロフィール",level="レベル",prestige="転生",stats="活動統計",
            daily="デイリー",mission="ミッション",wallet="ウォレット",shop="ショップ",
-           inventory="所持品",collection="図鑑",achievement="実績",title="称号",
+           inventory="所持品",collection="コレクション",achievement="実績",title="称号",
            rank="ランキング",season="シーズン",settings="個人設定",menu="メニュー",
            admin="管理パネル",status="稼働状態",analytics="活動分析")
 PUBLIC=tuple(NAMES)[:-3]
-MAIN=("mypage","mission","shop","rank","settings")
+OLD_MAIN=("mypage","mission","shop","rank","settings")
+MAIN=(*OLD_MAIN[:3],"collection",*OLD_MAIN[3:])
 KINDS={
     "all":("全機能統合",MAIN),
     "growth":("プロフィール・育成",("profile","level","prestige","settings")),
@@ -75,9 +76,10 @@ class Spec:
 
 
 def legacy_default(p):
-    return (p.kind=="all" and p.revision==1 and p.features==PUBLIC[1:]
+    return (p.kind=="all" and ((p.revision==1 and p.features==PUBLIC[1:] and p.color==0x7288EF)
+            or (p.revision in (1,2) and p.features==OLD_MAIN and p.color==0x789AB6))
             and p.title==KINDS["all"][0] and p.description==Spec.description
-            and p.color==0x7288EF and not p.pinned and not p.public
+            and not p.pinned and not p.public
             and p.minutes==15 and p.metric=="xp_month")
 
 
@@ -180,14 +182,14 @@ class Personal:
 
 
 async def shortcuts(i,origin):
-    if not await authorize(i,admin=bool(origin and origin.kind=="admin")):
+    if not await authorize(i,admin="hub" if origin and origin.kind=="admin" else False):
         return
     await i.response.defer()
     p=(await i.client.get_cog("Panels").records.rows()).get(origin.id) if origin else Spec.new("all")
     if not p:
         return await i.edit_original_response(content="このパネルは削除されました。",embed=None,attachments=[],view=None)
     enabled=await available(i.client)
-    view=Controls(i.user.id,admin=p.kind=="admin")
+    view=Controls(i.user.id,admin="hub" if p.kind=="admin" else False)
     view.navigation=False
     view.path=None
     for key in p.features:
@@ -199,7 +201,7 @@ async def shortcuts(i,origin):
 
 
 async def open_private(i,key,panel=None,origin=None,parent=None):
-    if not await authorize(i,admin=key not in (*PUBLIC,"edit") or bool(panel and panel.kind=="admin")):
+    if not await authorize(i,admin={"status":"system","analytics":"analytics","admin":"hub"}.get(key,False)):
         return
     if panel:
         await i.response.defer(ephemeral=True,thinking=True)
@@ -215,6 +217,12 @@ async def open_private(i,key,panel=None,origin=None,parent=None):
     if not cmd or not await cmd._check_can_run(i):
         return await i.edit_original_response(content="現在利用できません。",embed=None,attachments=[],view=None)
     wrapped=Personal(i,key,panel or origin,parent)
+    if key=="ping":
+        import math
+        from bot.extensions.core import card
+        ms=i.client.latency*1000
+        value=f"{ms:.0f} ms" if math.isfinite(ms) else "計測中"
+        return await wrapped.edit_original_response(embed=card(i.client,"接続診断",value))
     if key=="mypage":
         from bot.mypage import show
         await show(wrapped)
@@ -288,7 +296,7 @@ class Panels(commands.Cog):
     async def cog_load(self):
         for p in (await self.records.rows()).values():
             if legacy_default(p):
-                p=replace(p,features=MAIN,color=0x789AB6,revision=2,digest="",checked=0)
+                p=replace(p,features=MAIN,color=0x789AB6,revision=p.revision+1,digest="",checked=0)
                 await self.records.put(p)
             if p.message:
                 self.register(p,Entry(p,p.features))
@@ -477,7 +485,7 @@ async def setup(bot):
 
 class Manage(Controls):
     def __init__(self,owner):
-        super().__init__(owner,admin=True)
+        super().__init__(owner,admin="panels")
         self.navigation=False
 
     async def on_error(self,i,error,item):
@@ -488,7 +496,7 @@ class Manage(Controls):
 
 async def dashboard(i,page=0):
     from bot.extensions.core import home,card
-    if not await authorize(i,admin=True):
+    if not await authorize(i,admin="panels"):
         return
     await i.response.defer()
     rows=await i.client.get_cog("Panels").records.rows()
@@ -515,7 +523,7 @@ async def dashboard(i,page=0):
     risks=await app.risks()
     if risks:
         async def retry(j):
-            if not await authorize(j,admin=True,owner=i.user.id):
+            if not await authorize(j,admin="panels",owner=i.user.id):
                 return
             await j.response.defer()
             for p in await app.risks():
@@ -548,7 +556,7 @@ class Design(discord.ui.Modal,title="パネル設定"):
             self.add_item(item)
 
     async def on_submit(self,i):
-        if not await authorize(i,owner=self.owner,admin=True):
+        if not await authorize(i,owner=self.owner,admin="panels"):
             return
         try:
             color=self.color.value.removeprefix("#")
@@ -564,7 +572,7 @@ class Design(discord.ui.Modal,title="パネル設定"):
 
 
 async def editor(i,p):
-    if not await authorize(i,admin=True):
+    if not await authorize(i,admin="panels"):
         return
     await i.response.defer()
     v=Manage(i.user.id)
@@ -607,7 +615,7 @@ async def editor(i,p):
     safe=old and old.message and old.state=="稼働中" and old.channel==p.channel and not (old.public or p.public) and old.pinned==p.pinned
     if safe:
         async def update(j):
-            if not await authorize(j,admin=True,owner=i.user.id):
+            if not await authorize(j,admin="panels",owner=i.user.id):
                 return
             await j.response.defer()
             try:
@@ -637,7 +645,7 @@ async def confirm(i,p,delete=False):
     async def back(j):
         await editor(j,p)
     async def commit(j):
-        if not await authorize(j,owner=i.user.id,admin=True):
+        if not await authorize(j,owner=i.user.id,admin="panels"):
             return
         await j.response.defer()
         try:

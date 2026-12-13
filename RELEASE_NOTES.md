@@ -1,3 +1,3 @@
-Hibiki v0.1.0-beta.8
+Hibiki v0.1.0-beta.9 検証版
 
-Drain outstanding SQLite workers before removing temporary test databases on Windows. No schema changes.
+常設パネルを6入口に整理。サーバーオーナーによるカテゴリ単位の管理権限委任と履歴を追加。DB 012。

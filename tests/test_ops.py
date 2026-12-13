@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import io
 import json
@@ -308,6 +309,7 @@ class OperationTests(unittest.TestCase):
             save(self.l.settings,dict(preferences(self.l),channel="beta"))
             i=Obj(client=Obj(config=Obj(name="test",guild_id=12)),user=Obj(id=13),guild_id=12,
                   permissions=Obj(administrator=True),response=AsyncMock(),edit_original_response=AsyncMock())
+            i.guild=GuildStub(id=12,owner_id=i.user.id,get_member=lambda _:None)
             i.response.is_done=lambda:False
             with patch.dict(os.environ,BOT_OPERATIONS=str(self.l.state)),patch("bot.operations.VERSION",OLD):
                 await dashboard(i)
@@ -319,10 +321,10 @@ class OperationTests(unittest.TestCase):
                 form=i.response.send_modal.await_args.args[0]
                 await form.on_submit(i)
                 confirm=i.edit_original_response.await_args.kwargs["view"]
-                i.permissions.administrator=False
+                i.guild.owner_id = 99999
                 await confirm.children[1].callback(i)
                 self.assertFalse(preferences(self.l)["approved"])
-                i.permissions.administrator=True
+                i.guild.owner_id = i.user.id
                 await confirm.children[1].callback(i)
                 self.assertEqual(preferences(self.l)["approved"],NEW)
         asyncio.run(run())

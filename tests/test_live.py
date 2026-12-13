@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import io
 import os
 import sqlite3
@@ -123,6 +124,7 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
                     user=Obj(id=42,display_name="日本語テスト長い名前"*4,bot=False)
                     i=Obj(user=user,guild_id=12,client=b,response=AsyncMock(),permissions=discord.Permissions.all(),
                           edit_original_response=AsyncMock())
+                    i.guild=GuildStub(id=12,owner_id=i.user.id,get_member=lambda _:None)
                     i.response.is_done=lambda:False
                     self.assertTrue(await b.tree.interaction_check(i))
                     self.assertTrue(await cmd._check_can_run(i))

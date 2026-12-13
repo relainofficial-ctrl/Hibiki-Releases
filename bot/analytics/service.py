@@ -3,7 +3,7 @@ import time
 import discord
 from discord import app_commands
 from discord.ext import commands,tasks
-from bot.access import is_admin
+from bot.access import requires
 from bot.activity.model import period_start
 from .store import Analytics
 from .diagnostics import Diagnostics
@@ -90,8 +90,7 @@ class AnalyticsSystem(commands.Cog):
         await self.observe(member,False)
 
     @app_commands.command(name="analytics",description="サーバー全体の活動・経済を分析")
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.check(is_admin)
+    @app_commands.check(requires("analytics"))
     async def analytics(self,i:discord.Interaction):
         from .views import dashboard
         await i.response.defer(ephemeral=True)

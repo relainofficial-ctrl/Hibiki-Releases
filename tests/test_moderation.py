@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import sqlite3
 import tempfile
@@ -46,6 +47,7 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
                       type=discord.MessageType.default, delete=AsyncMock())
         self.i = NS(client=self.bot, guild_id=12, user=NS(id=44), permissions=discord.Permissions.all(),
                     response=AsyncMock())
+        self.i.guild=GuildStub(id=12,owner_id=self.i.user.id,get_member=lambda _:None)
         self.i.response.is_done = lambda: False
 
     async def live(self):
@@ -176,7 +178,7 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
             editor = Editor(44, self.mod, key)
             self.assertTrue(await editor.interaction_check(self.i))
             self.assertLessEqual(len(editor.to_dict()["components"]), 5)
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         for item in (dashboard, view, editor):
             self.assertFalse(await item.interaction_check(self.i))
 

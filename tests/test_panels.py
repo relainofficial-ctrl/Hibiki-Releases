@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 from dataclasses import replace
 from pathlib import Path
@@ -40,6 +41,7 @@ class Permanent(IsolatedAsyncioTestCase):
         self.i=NS(client=self.bot,guild_id=12,channel_id=14,message=self.msg,
             user=NS(id=44,display_name="試験"),permissions=discord.Permissions.all(),
             response=AsyncMock(),edit_original_response=AsyncMock())
+        self.i.guild=GuildStub(id=12,owner_id=self.i.user.id,get_member=lambda _:None)
         self.i.response.is_done=lambda:False
 
     async def test_upgrade(self):
@@ -130,7 +132,7 @@ class Permanent(IsolatedAsyncioTestCase):
     async def test_admin(self):
         p=await self.app.apply(replace(Spec.new("admin"),channel=14))
         button=self.app.views[p.id].children[0]
-        self.i.permissions.administrator=False
+        self.i.guild.owner_id = 99999
         await button.callback(self.i)
         self.i.response.send_message.assert_awaited_once()
         self.i.edit_original_response.assert_not_awaited()
@@ -233,6 +235,25 @@ class Permanent(IsolatedAsyncioTestCase):
         await open_private(self.i,name)
         return self.i.edit_original_response.await_args.kwargs
 
+    async def test_six_entries_and_settings_shortcuts(self):
+        from bot.panels import MAIN
+        self.assertEqual(MAIN,("mypage","mission","shop","collection","rank","settings"))
+        p=await self.app.apply(self.p)
+        for key,b in zip(MAIN,self.app.views[p.id].children,strict=True):
+            with self.subTest(key=key):
+                self.i.response.reset_mock()
+                await b.callback(self.i)
+                self.i.response.defer.assert_awaited_once_with(ephemeral=True,thinking=True)
+                view=self.i.edit_original_response.await_args.kwargs["view"]
+                self.assertEqual(view.owner,44)
+                self.assertLessEqual(len(view.to_components()),5)
+        for title in ("全機能","利用案内","接続診断"):
+            await next(b for b in view.children if getattr(b,"label",None)==title).callback(self.i)
+            child=self.i.edit_original_response.await_args.kwargs["view"]
+            self.assertLessEqual(len(child.to_components()),5)
+            self.assertEqual(child.owner,44)
+        self.msg.edit.assert_not_awaited()
+
     async def test_home_routes(self):
         from bot.panels import MAIN,NAMES
         p=await self.app.apply(self.p)
@@ -289,7 +310,7 @@ class Permanent(IsolatedAsyncioTestCase):
         for dialog in (Edit(44,self.bot.get_cog("ActivityStats").ledger,"exclude"),
                        Editor(44,self.bot.get_cog("Moderation"),"exclude")):
             self.assertEqual({x["component"]["type"] for x in dialog.to_dict()["components"]},{6,8})
-            self.i.permissions.administrator=False
+            self.i.guild.owner_id = 99999
             self.assertFalse(await dialog.interaction_check(self.i))
 
     async def test_image_fallback(self):

@@ -33,7 +33,7 @@ async def dashboard(i, deferred=False):
 
 class Admin(Panel):
     def __init__(self, owner, cfg):
-        super().__init__(owner, admin=True)
+        super().__init__(owner, admin="economy")
         self.cfg = cfg
 
     @discord.ui.button(label="報酬設定", style=discord.ButtonStyle.primary)
@@ -78,7 +78,7 @@ class Editor(discord.ui.Modal):
             self.add_item(discord.ui.TextInput(label=name, default=str(val), max_length=limit))
 
     async def interaction_check(self, i):
-        return await authorize(i, owner=self.owner, admin=True)
+        return await authorize(i, owner=self.owner, admin="economy")
 
     async def on_error(self, i, error):
         await failure(i, error)
@@ -100,7 +100,7 @@ class Editor(discord.ui.Modal):
 
 class Confirm(Panel):
     def __init__(self, owner, cfg):
-        super().__init__(owner, admin=True)
+        super().__init__(owner, admin="economy")
         self.cfg = cfg
 
     @discord.ui.button(label="変更を適用", style=discord.ButtonStyle.primary)

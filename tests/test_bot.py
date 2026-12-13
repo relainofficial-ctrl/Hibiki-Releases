@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import logging
 import os
@@ -68,6 +69,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         self.i = SimpleNamespace(client=self.bot, guild_id=12, user=SimpleNamespace(id=44),
                                  permissions=discord.Permissions.none(), response=AsyncMock(),
                                  edit_original_response=AsyncMock())
+        self.i.guild=GuildStub(id=12,owner_id=99999,get_member=lambda _:None)
         self.i.response.is_done = lambda: False
 
     async def invoke(self, name):
@@ -93,10 +95,10 @@ class Commands(unittest.IsolatedAsyncioTestCase):
     async def test_admin_revocation(self):
         for name in ("admin", "status"):
             cmd = self.commands[name]
-            self.assertTrue(cmd.default_permissions.administrator)
+            self.assertIsNone(cmd.default_permissions)
             self.assertFalse(await cmd._check_can_run(self.i))
-        self.i.permissions.administrator = True
-        self.assertIn("v0.1.0-beta.8", str((await self.invoke("status"))["embed"].to_dict()))
+        self.i.guild.owner_id = self.i.user.id
+        self.assertIn("v0.1.0-beta.9", str((await self.invoke("status"))["embed"].to_dict()))
         panel = (await self.invoke("admin"))["view"]
         self.assertTrue(await panel.interaction_check(self.i))
         await panel.children[0].callback(self.i)
@@ -104,7 +106,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         options = self.i.response.edit_message.await_args.kwargs
         self.assertIn("テスト中", options["embed"].description)
         self.assertTrue(options["view"].admin)
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         self.assertFalse(await panel.interaction_check(self.i))
 
     async def test_preferences(self):
@@ -146,7 +148,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         with patch.object(type(notices.toggle), "values", new=["complete"]):
             await notices.toggle.callback(self.i)
         self.assertTrue((await self.bot.get_cog("Missions").prefs(44))["complete"])
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         admin = (await self.invoke("admin"))["view"]
         await admin.missions.callback(self.i)
         control = self.i.response.edit_message.await_args.kwargs["view"]
@@ -171,7 +173,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.bot.get_cog("SeasonSystem").store.prefs(44))["participating"])
 
     async def test_season_admin_revocation(self):
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         await (await self.invoke("admin"))["view"].seasons.callback(self.i)
         view = self.i.edit_original_response.await_args.kwargs["view"]
         await view.children[1].callback(self.i)
@@ -179,7 +181,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         await modal.on_submit(self.i)
         panel = self.i.edit_original_response.await_args.kwargs["view"]
         self.assertIsNot(view,panel)
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         for item in (view,modal,panel):
             self.assertFalse(await item.interaction_check(self.i))
 
@@ -203,8 +205,9 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.bot.get_cog("Profiles").renderer.cache)
 
     async def test_profile_admin_and_modal(self):
-        self.i.permissions.administrator = True
-        await (await self.invoke("admin"))["view"].profiles.callback(self.i)
+        self.i.guild.owner_id = self.i.user.id
+        from bot.extensions.navigation import route
+        await route(self.i,"achievements")
         view = self.i.edit_original_response.await_args.kwargs["view"]
         self.assertTrue(await view.interaction_check(self.i))
         menu = view.children[0]
@@ -214,7 +217,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         await modal.on_submit(self.i)
         confirm = self.i.edit_original_response.await_args.kwargs["view"]
         self.assertIsNot(view,confirm)
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         for control in (view,modal,confirm):
             self.assertFalse(await control.interaction_check(self.i))
 
@@ -240,7 +243,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.i.edit_original_response.await_args.kwargs["attachments"])
 
     async def test_private_even_for_admin(self):
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         target = SimpleNamespace(id=99,display_name="private")
         command = self.commands["profile"]
         await command.callback(command.binding,self.i,target)
@@ -258,11 +261,11 @@ class Commands(unittest.IsolatedAsyncioTestCase):
             with patch.object(type(rank.metric_select),"values",new=[key]):
                 await rank.metric_select.callback(self.i)
             self.assertIn("対象外",self.i.edit_original_response.await_args.kwargs["embed"].description)
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         panel = (await self.invoke("admin"))["view"]
         await panel.shop.callback(self.i)
         shop = self.i.edit_original_response.await_args.kwargs["view"]
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         self.assertFalse(await shop.interaction_check(self.i))
 
     async def test_wallet_and_rank_views(self):
@@ -290,7 +293,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
             with patch.object(type(rank.metric_select), "values", new=[key]):
                 await rank.metric_select.callback(self.i)
             self.assertIn("21 C", self.i.edit_original_response.await_args.kwargs["embed"].description)
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         admin = (await self.invoke("admin"))["view"]
         await admin.economy.callback(self.i)
         config = self.i.edit_original_response.await_args.kwargs["view"]
@@ -314,7 +317,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         with patch.object(type(notices.mode), "values", new=["both"]):
             await notices.mode.callback(self.i)
         self.assertEqual(await self.bot.get_cog("Growth").store.settings(44), ("both", "dm"))
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         admin = (await self.invoke("admin"))["view"]
         await admin.growth.callback(self.i)
         config = self.i.response.edit_message.await_args.kwargs["view"]
@@ -331,11 +334,11 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         with patch.object(type(settings.privacy), "values", new=["public"]):
             await settings.privacy.callback(self.i)
         self.assertTrue(await self.bot.get_cog("ActivityStats").ledger.can_view(55, 44))
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         view = (await self.invoke("admin"))["view"]
         await view.activity.callback(self.i)
         admin = self.i.response.edit_message.await_args.kwargs["view"]
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         self.assertFalse(await admin.interaction_check(self.i))
 
     async def test_dispatched_moderation_verdict(self):

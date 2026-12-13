@@ -39,7 +39,7 @@ def build(root,out,key=None,tag=None):
     out.mkdir(parents=True,exist_ok=True)
     (out/SIG).unlink(missing_ok=True)
     names=subprocess.check_output(["git","ls-files","-z"],cwd=root).decode().split("\0")
-    required={"bot/panels.py","bot/studio.py","bot/mypage.py","bot/migrations/011_panels.sql",
+    required={"bot/panels.py","bot/studio.py","bot/mypage.py","bot/migrations/011_panels.sql","bot/migrations/012_permissions.sql",
               "bot/choices.py","tests/test_panels.py","tests/test_ui124.py","deploy/install.sh",
               "deploy/preflight.sh","ops/transfer.py","requirements.txt"}
     for base in ("bot","ops","tests","deploy"):

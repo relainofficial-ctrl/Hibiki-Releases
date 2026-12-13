@@ -109,7 +109,7 @@ async def show(i):
 
 class AdminView(Panel):
     def __init__(self, owner, mod):
-        super().__init__(owner, admin=True)
+        super().__init__(owner, admin="moderation")
         self.mod = mod
         self.revision = mod.store.revision
 
@@ -161,7 +161,7 @@ class Editor(discord.ui.Modal):
                                                max_length=500 if optional else 80))
 
     async def interaction_check(self, i):
-        return await authorize(i, owner=self.owner, admin=True)
+        return await authorize(i, owner=self.owner, admin="moderation")
 
     async def on_error(self, i, error):
         await failure(i, error)

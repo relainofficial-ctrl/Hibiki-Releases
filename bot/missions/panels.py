@@ -90,7 +90,7 @@ async def dashboard(i, kind="day", *, deferred=False):
 
 class Admin(Panel):
     def __init__(self, owner, kind, cfg, rev, end, rows):
-        super().__init__(owner, admin=True)
+        super().__init__(owner, admin="missions")
         self.kind, self.cfg, self.rev, self.end, self.rows = kind, cfg, rev, end, rows
         if kind == "check":
             self.remove_item(self.template)
@@ -132,7 +132,7 @@ class Edit(discord.ui.Modal):
             self.add_item(discord.ui.TextInput(label=label, default=str(val), max_length=6))
 
     async def interaction_check(self, i):
-        return await authorize(i, owner=self.panel.owner, admin=True)
+        return await authorize(i, owner=self.panel.owner, admin="missions")
 
     async def on_error(self, i, error):
         await failure(i, error)
@@ -158,7 +158,7 @@ class Edit(discord.ui.Modal):
 
 class Confirm(Panel):
     def __init__(self, parent, cfg):
-        super().__init__(parent.owner, admin=True)
+        super().__init__(parent.owner, admin="missions")
         self.panel, self.cfg = parent, cfg
 
     @discord.ui.button(label="次回から適用", style=discord.ButtonStyle.primary)

@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import sqlite3
 import tempfile
@@ -106,6 +107,7 @@ class Missions(unittest.IsolatedAsyncioTestCase):
         self.bot.get_cog = lambda name: self.cog if name == "Missions" else None
         self.i = NS(client=self.bot, guild_id=12, user=self.member, response=AsyncMock(),
                     permissions=discord.Permissions.all(), edit_original_response=AsyncMock())
+        self.i.guild=GuildStub(id=12,owner_id=self.i.user.id,get_member=lambda _:None)
         self.i.response.is_done = lambda: False
 
     def sql(self, sql, args=()):
@@ -263,7 +265,7 @@ class Missions(unittest.IsolatedAsyncioTestCase):
     async def test_admin_checks(self):
         _, cfg, rev, end, rows = await self.s.settings("day", T)
         admin = Admin(1, "day", cfg, rev, end, rows)
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         for view in (admin, Edit(admin), Edit(admin, "chat"), Confirm(admin, cfg)):
             self.assertFalse(await view.interaction_check(self.i))
 

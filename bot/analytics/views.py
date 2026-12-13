@@ -30,9 +30,9 @@ async def dashboard(i,category="overview",key="7",values=None,chart=None,unit="d
             if obj:
                 names[channel]=obj.name
     png=await image(s,("admin",owner),report,chart,names)
-    if not await authorize(i,admin=True,owner=owner):
+    if not await authorize(i,admin="analytics",owner=owner):
         return
-    view=Controls(owner,admin=True)
+    view=Controls(owner,admin="analytics")
     view.navigation=False
     async def category_change(j,v):
         await j.response.defer()
@@ -41,7 +41,7 @@ async def dashboard(i,category="overview",key="7",values=None,chart=None,unit="d
         async def submit(k,a,b):
             await dashboard(k,category,v,(a,b),chart,unit)
         if v=="custom":
-            return await modal(owner,"集計期間（日本時間）",[("開始 YYYY-MM-DD",""),("終了 YYYY-MM-DD","")],submit)(j)
+            return await modal("analytics",owner,"集計期間（日本時間）",[("開始 YYYY-MM-DD",""),("終了 YYYY-MM-DD","")],submit)(j)
         await j.response.defer()
         if v=="past":
             past=[x for x in await j.client.get_cog("SeasonSystem").store.seasons() if x.end<=time.time()]
@@ -51,7 +51,7 @@ async def dashboard(i,category="overview",key="7",values=None,chart=None,unit="d
                 await k.response.defer()
                 await submit(k,past[int(n)].start,past[int(n)].end)
             async def listing(k,n):
-                sub=Controls(owner,admin=True)
+                sub=Controls(owner,admin="analytics")
                 sub.navigation=False
                 sub.select("過去シーズン",{idx:f"{x.key}　{x.name}" for idx,x in enumerate(past) if n<=idx<n+25},choose,0)
                 def move(offset):
@@ -122,7 +122,7 @@ async def configure(i):
 async def settings(i,note=""):
     s=store(i)
     rev,k,config=await s.config()
-    view=Controls(i.user.id,admin=True)
+    view=Controls(i.user.id,admin="analytics")
     view.navigation=False
     lines=[note,"管理者限定チャンネルのみ ・ 日本時間","週次は月曜、月次は1日に前期間分を配信",""]
     def form(kind,name,old,revision):
@@ -137,7 +137,7 @@ async def settings(i,note=""):
                 values=[int(on),ch,h*60+m]
                 if int(on):
                     require(secure(j.guild.get_channel(int(ch)),j.guild),"管理者専用の送信先とBot権限を確認してください。")
-            confirm=Controls(j.user.id,admin=True)
+            confirm=Controls(j.user.id,admin="analytics")
             confirm.navigation=False
             async def save(l):
                 await l.response.defer()
@@ -152,7 +152,7 @@ async def settings(i,note=""):
         fields=[("集計最低人数 5〜100",k)] if kind=="privacy" else [
                 ("有効 1 / 無効 0",old[0]),("チャンネルID",old[1] or ""),("時刻 HH:MM",describe(old)[-5:])]
         lines.append(name+"　"+describe(old))
-        view.button(name,modal(i.user.id,name,fields,submit),0)
+        view.button(name,modal("analytics",i.user.id,name,fields,submit),0)
     for kind,name in KINDS.items():
         form(kind,name,config[kind][:3],config[kind][3])
     form("privacy","少人数保護",[k],rev)

@@ -34,7 +34,7 @@ async def show(i, *, deferred=False):
 
 class Dashboard(Panel):
     def __init__(self, owner):
-        super().__init__(owner, admin=True)
+        super().__init__(owner, admin="activity")
 
     @discord.ui.select(placeholder="設定を編集", options=[
         discord.SelectOption(label="集計の切替・明細保持", value="main"),
@@ -73,7 +73,7 @@ class Edit(discord.ui.Modal):
                                                required=bool(high), max_length=5 if high else 500))
 
     async def interaction_check(self, i):
-        return await authorize(i, owner=self.owner, admin=True)
+        return await authorize(i, owner=self.owner, admin="activity")
 
     async def on_error(self, i, error):
         await failure(i, error)
@@ -105,7 +105,7 @@ class Edit(discord.ui.Modal):
 
 class Confirm(Panel):
     def __init__(self, owner, rev, cfg):
-        super().__init__(owner, admin=True)
+        super().__init__(owner, admin="activity")
         self.rev, self.cfg = rev, cfg
 
     @discord.ui.button(label="変更を適用", style=discord.ButtonStyle.primary)

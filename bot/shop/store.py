@@ -148,6 +148,7 @@ class Shop:
                         "シーズン報酬は販売・変更できません。")
                 item.validate(bool(generated))
                 if item.role and (create or (not item.retired and item.selling)):
+                    require(not c.execute("SELECT 1 FROM hibiki_roles WHERE guild=? AND role=?", (self.g,str(item.role))).fetchone(), "管理ロールは販売できません。")
                     require(role_check and role_check(item.role), "管理可能な装飾ロールだけ登録できます。")
                 persist(c, self.g, replace(item, revision=rev+1),bool(generated))
             snapshot(c, self.g, cfg if cfg is not None else old_cfg, rev+1, admin)

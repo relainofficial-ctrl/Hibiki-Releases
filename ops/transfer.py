@@ -14,16 +14,23 @@ def inventory(path):
     with database(path) as c:
         names=[r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
         counts={t:c.execute('SELECT count(*) FROM "' + t.replace('"','""') + '"').fetchone()[0] for t in names}
-        check(c.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]==11,"schema")
+        check(c.execute("SELECT max(version) FROM schema_migrations").fetchone()[0] in (11,12),"schema")
         return counts
 
 
 def compare(original,copy):
-    check(inventory(original)==inventory(copy),"row-counts")
+    expected,actual=inventory(original),inventory(copy)
+    upgrade=expected["schema_migrations"]==11 and actual["schema_migrations"]==12
+    if upgrade:
+        expected.update(schema_migrations=12,hibiki_roles=0,hibiki_role_history=0)
+    check(expected==actual,"row-counts")
     with database(copy) as c:
         c.execute("ATTACH DATABASE ? AS src",(original.as_uri()+"?mode=ro",))
         for name in inventory(original):
             quoted='"'+name.replace('"','""')+'"'
+            if upgrade and name=="schema_migrations":
+                check(not c.execute("SELECT * FROM src.schema_migrations EXCEPT SELECT * FROM main.schema_migrations LIMIT 1").fetchone(),"migration-history")
+                continue
             for a,b in (("src","main"),("main","src")):
                 check(not c.execute(f"SELECT * FROM {a}.{quoted} EXCEPT SELECT * FROM {b}.{quoted} LIMIT 1").fetchone(),"row-drift")
 

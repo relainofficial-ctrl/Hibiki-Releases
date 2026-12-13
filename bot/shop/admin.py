@@ -28,7 +28,8 @@ def date(ts):
 
 
 class Form(discord.ui.Modal):
-    def __init__(self,owner,title,fields,submit):
+    def __init__(self,owner,title,fields,submit,scope="shop"):
+        self.scope=scope
         super().__init__(title=title,timeout=300)
         self.owner,self.submit = owner,submit
         for label,value in fields:
@@ -40,7 +41,7 @@ class Form(discord.ui.Modal):
                 self.add_item(discord.ui.TextInput(label=label,default=str(value),required=False,max_length=180))
 
     async def interaction_check(self,i):
-        return await authorize(i,owner=self.owner,admin=True)
+        return await authorize(i,owner=self.owner,admin=self.scope)
 
     async def on_submit(self,i):
         await i.response.defer()
@@ -55,16 +56,16 @@ class Form(discord.ui.Modal):
         await failure(i,error)
 
 
-def modal(owner,title,fields,submit):
+def modal(scope,owner,title,fields,submit):
     async def open_form(i):
-        await i.response.send_modal(Form(owner,title,fields,submit))
+        await i.response.send_modal(Form(owner,title,fields,submit,scope))
     return open_form
 
 
 async def dashboard(i,page=0):
     store = system(i).store
     owner = i.user.id
-    view = Controls(owner,admin=True)
+    view = Controls(owner,admin="shop")
     view.section="shop"
     view.nested=False
     items,_,_,rev,cfg,unit = await store.data(owner)
@@ -95,7 +96,7 @@ async def dashboard(i,page=0):
         x = Item(code,name,name,"◇",asset,key,0,6000 if key=="role" else 1500,20,role=role or None,
                  prestige=int(key=="prestige"))
         await edit(j,rev,x,True)
-    view.button("新規登録",modal(owner,"アイテム登録",[
+    view.button("新規登録",modal("shop",owner,"アイテム登録",[
         ("固有ID",""),("名称",""),("種別（日本語）","背景"),("画像ID","background_1"),("装飾ロールID（該当時）","")],create),1)
 
     async def configure(j,enabled,msg,vc,cap,weights):
@@ -103,7 +104,7 @@ async def dashboard(i,page=0):
         draft = dict(enabled=enabled=="ON",message=probability(msg),voice=probability(vc),cap=int(cap),
                      weights=[probability(w.strip()) for w in weights.split(",")])
         validate_config(draft)
-        confirm = Controls(owner,admin=True)
+        confirm = Controls(owner,admin="shop")
         confirm.section="shop"
         confirm.nested=True
         async def save(k):
@@ -115,7 +116,7 @@ async def dashboard(i,page=0):
         previous=f"現在　販売 {'ON' if cfg['enabled'] else 'OFF'}　投稿 {cfg['message']/100:g}%　VC {cfg['voice']/100:g}%　上限 {cfg['cap']} 個"
         text = previous+"\n変更後　"+f"販売 {enabled}　投稿 {msg}%　VC {vc}%　上限 {cap} 個\nレアリティ順（%）　{weights}"
         await j.edit_original_response(embed=card(j.client,"設定変更の確認",text),view=confirm)
-    view.button("販売・抽選設定",modal(owner,"ショップ設定",[
+    view.button("販売・抽選設定",modal("shop",owner,"ショップ設定",[
         ("販売 ON / OFF","ON" if cfg["enabled"] else "OFF"),("投稿 %",cfg["message"]/100),("VC %",cfg["voice"]/100),
         ("1日の上限",cfg["cap"]),("COMMON → MYTHIC（%）",",".join(f"{w/100:g}" for w in cfg["weights"]))],configure),1)
     await i.edit_original_response(embed=card(i.client,"ショップ管理","\n\n".join(body)),view=view)
@@ -128,7 +129,7 @@ async def back(i):
 
 async def edit(i,rev,x,create):
     owner = i.user.id
-    view = Controls(owner,admin=True)
+    view = Controls(owner,admin="shop")
     view.section="shop"
     view.nested=True
     async def update(j,**changes):
@@ -143,15 +144,15 @@ async def edit(i,rev,x,create):
     view.select("店舗",SHOPS,shop,1,x.shop)
     async def identity(j,name,desc,icon,asset):
         await update(j,name=name,description=desc,icon=icon,asset=asset)
-    view.button("名称・素材",modal(owner,"表示設定",[
+    view.button("名称・素材",modal("shop",owner,"表示設定",[
         ("名称",x.name),("説明",x.description),("アイコン",x.icon),("画像ID",x.asset)],identity),2)
     async def price(j,cost,discount,salvage,level,prestige):
         await update(j,price=int(cost),discount=int(discount),salvage=int(salvage),level=int(level),prestige=int(prestige))
-    view.button("価格・条件",modal(owner,"価格・条件",[
+    view.button("価格・条件",modal("shop",owner,"価格・条件",[
         ("価格",x.price),("割引率 %",x.discount),("分解額",x.salvage),("最低レベル",x.level),("最低転生回数",x.prestige)],price),2)
     async def period(j,start,end,season):
         await update(j,starts=when(start),ends=when(end),season=season)
-    view.button("販売期間",modal(owner,"日本時間 YYYY-MM-DD HH:MM",[
+    view.button("販売期間",modal("shop",owner,"日本時間 YYYY-MM-DD HH:MM",[
         ("開始",date(x.starts)),("終了",date(x.ends)),("シーズン YYYY-MM",x.season)],period),2)
     def toggle(key):
         async def change(j):

@@ -78,7 +78,7 @@ async def notify_owner(guild):
 
 async def dashboard(i,note=""):
     l=location()
-    view=Controls(i.user.id,admin=True)
+    view=Controls(i.user.id,admin="operations")
     view.section="operations"
     if not l:
         return await i.edit_original_response(embed=card(i.client,"運用・更新",
@@ -104,10 +104,10 @@ async def dashboard(i,note=""):
     lines.extend(f"<t:{t}:R>　{reason}" for t,reason in read(l.state/"inbox/incidents.json",[])[:4])
 
     async def confirm(j,new):
-        panel=Controls(i.user.id,admin=True)
+        panel=Controls(i.user.id,admin="operations")
         panel.navigation=False
         async def accept(k):
-            if not await authorize(k,owner=i.user.id,admin=True):
+            if not await authorize(k,owner=i.user.id,admin="operations"):
                 return
             await k.response.defer()
             try:
@@ -126,6 +126,7 @@ async def dashboard(i,note=""):
     async def edit(j,channel,auto,start,end,notify):
         require(channel.lower() in ("stable","beta") and auto in ("0","1") and notify in ("0","1"),
                 "チャンネル・有効値を確認してください。")
+        require(auto=="0","検証版では自動適用を有効にできません。")
         require(minutes(start)!=minutes(end),"開始と終了を別の時刻にしてください。")
         await confirm(j,dict(cfg,auto=auto=="1",start=minutes(start),end=minutes(end),
                             channel=channel.lower(),notify=notify=="1",approved="",when=0))
@@ -139,12 +140,12 @@ async def dashboard(i,note=""):
         await j.response.defer()
         await confirm(j,dict(cfg,approved="",when=0,auto=False))
 
-    view.button("設定",modal(i.user.id,"更新設定（変更時は予約解除）",[
+    view.button("設定",modal("operations",i.user.id,"更新設定（変更時は予約解除）",[
         ("Stable / Beta",cfg["channel"]),("自動適用 1 / 0",int(cfg["auto"])),
         ("開始 HH:MM",clock(cfg["start"])),("終了 HH:MM",clock(cfg["end"])),
         ("所有者DM通知 1 / 0",int(cfg["notify"]))],edit),0)
     if latest and version(latest)>version(VERSION):
-        view.button("更新要求・予約",modal(i.user.id,"署名確認済みの版を承認",
+        view.button("更新要求・予約",modal("operations",i.user.id,"署名確認済みの版を承認",
             [("JST YYYY-MM-DD HH:MM（空欄は次回確認時）","")],schedule),0)
     view.button("自動適用・予約を停止",clear,0)
     await i.edit_original_response(embed=card(i.client,"運用・更新","\n".join(lines)),view=view)

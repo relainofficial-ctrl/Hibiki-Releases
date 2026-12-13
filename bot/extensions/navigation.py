@@ -1,5 +1,6 @@
 import discord
-from bot.access import private,is_admin
+from bot.access import private,authorize
+from bot.permissions import grants
 from bot.analytics.diagnostics import flags
 from bot.shop.views import Controls
 from .core import card
@@ -9,6 +10,7 @@ GROUPS={"プロフィール":("profile","stats"),"レベル・ランキング":(
         "インベントリ":("inventory",),"コレクション":("collection",),"実績・称号":("achievement","title"),
         "シーズン":("season",),"個人設定":("settings","ping")}
 ADMIN_GROUPS={
+    "管理":{"access":"権限設定","members":"メンバー管理","backup":"バックアップ"},
     "運用":{"system":"システム","operations":"運用・更新","logs":"ログ・履歴","panels":"常設パネル管理"},
     "安全・分析":{"moderation":"モデレーション","analytics":"活動分析","activity":"活動統計"},
     "育成・報酬":{"growth":"レベル・転生","missions":"ミッション","seasons":"シーズン","achievements":"実績・称号"},
@@ -45,8 +47,9 @@ async def menu(i,help_mode=False):
             lines.append("**"+title+"**　"+"  ".join(f"`/{n}`" for n in names))
     if help_mode:
         lines.append("`/menu`　`/help`")
-        if is_admin(i):
-            lines.append("管理　`/admin`　`/analytics`　`/status`")
+        allowed=await grants(i)
+        if allowed:
+            lines.append("管理　/admin"+("　/analytics" if "analytics" in allowed else "")+("　/status" if "system" in allowed else ""))
     async def open_command(j,name):
         if name not in options:
             return await private(j,"メニューを開き直してください。")
@@ -55,13 +58,40 @@ async def menu(i,help_mode=False):
         cmd=commands[name]
         if not await cmd._check_can_run(j):
             return await private(j,"利用できません。")
-        if name=="ping":
-            return await cmd.callback(cmd.binding,j)
         from bot.panels import open_private
         await open_private(j,name)
     view=Controls(i.user.id)
     view.select("機能を開く",options,open_command,0)
-    await i.edit_original_response(embed=card(bot,"コマンド一覧" if help_mode else "メニュー","\n".join(lines)),view=view)
+    from bot.panels import MAIN,NAMES,open_private
+    for n,key in enumerate(MAIN):
+        if key not in commands:
+            continue
+        async def visit(j,k=key):
+            await open_private(j,k,parent="menu")
+        view.button(NAMES[key],visit,1+n//3,primary=n==0)
+    for key,name in (("profile","公開プロフィール"),("stats","公開統計")):
+        if key not in commands:
+            continue
+        async def lookup(j,k=key):
+            picker=discord.ui.UserSelect(placeholder="メンバーを選択",row=0)
+            panel=Controls(j.user.id)
+            async def selected(l):
+                member=picker.values[0]
+                cmd=(await available(l.client)).get(k)
+                if not cmd or not isinstance(member,discord.Member) or member.guild.id!=l.guild_id:
+                    return await private(l,"現在利用できません。")
+                from bot.panels import Personal
+                await l.response.defer()
+                await cmd.callback(cmd.binding,Personal(l,k,parent="menu"),member)
+            picker.callback=selected
+            panel.add_item(picker)
+            async def back(l):
+                await open_private(l,"menu")
+            panel.button("戻る",back)
+            await j.response.edit_message(embed=None,attachments=[],content="公開情報を確認",view=panel)
+        view.button(name,lookup,3)
+    await i.edit_original_response(embed=card(bot,"利用案内" if help_mode else "ホーム",
+        "\n".join(lines) if help_mode else "詳細は機能一覧から選択できます。"),view=view)
 
 
 async def disable_notifications(store,owner):
@@ -84,9 +114,11 @@ async def logs(i):
         return events,changes
     await i.response.defer()
     events,changes=await s.read_snapshot(read)
-    view=Controls(i.user.id,admin=True)
+    view=Controls(i.user.id,admin="logs")
     view.section="logs"
     async def history(j):
+        if not await authorize(j,admin="moderation"):
+            return
         from bot.moderation.panel import History
         await History(j.user.id,j.client.get_cog("Moderation"),False).render(j)
     view.button("検知履歴",history,0)
@@ -96,6 +128,11 @@ async def logs(i):
 
 
 async def route(i,key):
+    if key not in ADMIN or not await authorize(i,admin=key):
+        return
+    if key in ("members","access","backup"):
+        from .delegation import display
+        return await display(i,key)
     from .core import AdminPanel,status
     if key=="panels":
         from bot.panels import dashboard
@@ -117,7 +154,7 @@ async def route(i,key):
         return await logs(i)
     if key=="system":
         await i.response.defer()
-        view=Controls(i.user.id,admin=True)
+        view=Controls(i.user.id,admin="system")
         view.section="system"
         return await i.edit_original_response(embed=await status(i.client),view=view)
     if key=="achievements":
@@ -129,7 +166,7 @@ async def route(i,key):
 
 def navigation(view):
     from .core import home
-    key=getattr(view,"section",None)
+    key=getattr(view,"section",None) or view.admin
     if not key:
         key=type(view).__module__.split(".")[1]
         if key=="profile":

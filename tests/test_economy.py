@@ -1,3 +1,4 @@
+from types import SimpleNamespace as GuildStub
 import asyncio
 import sqlite3
 import tempfile
@@ -45,6 +46,7 @@ class CurrencyTests(unittest.IsolatedAsyncioTestCase):
         self.bot.get_cog = lambda name: self.cog if name == "Currency" else NS(sample=AsyncMock())
         self.i = NS(client=self.bot, guild_id=12, user=self.member, permissions=discord.Permissions.all(),
                     response=AsyncMock(), edit_original_response=AsyncMock())
+        self.i.guild=GuildStub(id=12,owner_id=self.i.user.id,get_member=lambda _:None)
         self.i.response.is_done = lambda: False
 
     def sql(self, statement, params=()):
@@ -275,10 +277,10 @@ class CurrencyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.bank.balance(1), 6)
 
     async def test_admin_access_and_confirmation(self):
-        self.i.permissions.administrator = False
+        self.i.guild.owner_id = 99999
         for view in (Admin(1, Config()), Editor(1, Config(), False), Confirm(1, Config())):
             self.assertFalse(await view.interaction_check(self.i))
-        self.i.permissions.administrator = True
+        self.i.guild.owner_id = self.i.user.id
         editor = Editor(1, Config(), True)
         for field, value in zip(editor.children, ("星", "S", "⭐")):
             field._value = value
