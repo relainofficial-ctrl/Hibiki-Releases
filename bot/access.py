@@ -1,0 +1,110 @@
+import logging
+import time
+from contextvars import ContextVar
+
+import discord
+from discord import app_commands
+
+screen_path=ContextVar('screen_path',default=None)
+
+
+async def private(interaction, text):
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(text, ephemeral=True)
+        else:
+            await interaction.response.send_message(text, ephemeral=True)
+    except discord.HTTPException:
+        logging.warning("応答を送信できませんでした。")
+
+
+def is_admin(interaction):
+    return interaction.permissions.administrator
+
+
+async def authorize(interaction, *, admin=False, owner=None):
+    if interaction.guild_id != interaction.client.config.guild_id:
+        await private(interaction, "このサーバーでは利用できません。")
+    elif owner is not None and interaction.user.id != owner:
+        await private(interaction, "操作できるのは実行者だけです。")
+    elif admin and not is_admin(interaction):
+        await private(interaction, "管理者権限が必要です。")
+    else:
+        return True
+    return False
+
+
+async def failure(interaction, error):
+    logging.error("操作失敗 %s", type(getattr(error, "original", error)).__name__)
+    await private(interaction, "処理に失敗しました。時間をおいて再度お試しください。")
+
+
+async def edit_image(i, *, fallback=None, **kwargs):
+    """Retry only the message edit, never the command or the transaction."""
+    try:
+        return await i.edit_original_response(**kwargs)
+    except discord.HTTPException as exc:
+        if exc.status not in (400, 403, 413) or exc.code in (10062,10015):
+            raise
+        embed=fallback if fallback is not None else kwargs.get("embed")
+        if embed is not None:
+            embed=embed.copy()
+            embed.set_image(url=None)
+            embed.set_thumbnail(url=None)
+        kwargs.update(attachments=[],embed=embed,content="画像を送信できません。添付権限とサイズをご確認ください。")
+        if embed is None:
+            # A profile draft must never be saved without showing the actual preview.
+            kwargs["view"]=None
+        return await i.edit_original_response(**kwargs)
+
+
+class Tree(app_commands.CommandTree):
+    async def interaction_check(self, interaction):
+        return await authorize(interaction)
+
+    async def on_error(self, interaction, error):
+        if isinstance(error, app_commands.CheckFailure):
+            await private(interaction, "この操作に必要な権限がありません。")
+        else:
+            await failure(interaction, error)
+
+
+class Panel(discord.ui.View):
+    def __init__(self, owner, *, admin=False):
+        super().__init__(timeout=180)
+        self.owner = owner
+        self.path = None if admin else screen_path.get()
+        self.admin = admin
+        self.navigation = admin
+        self.deadline = int(time.time())+180
+
+    def to_components(self):
+        if self.path and not self.admin:
+            from bot.panels import user_navigation
+            user_navigation(self,*self.path)
+        if self.navigation:
+            from bot.extensions.navigation import navigation
+            self.navigation=False
+            navigation(self)
+        for item in self.children:
+            value=getattr(item,"custom_id",None)
+            if value and len(value)<=75 and not value.startswith("panel."):
+                item.custom_id=f"panel.{int(self.deadline)}.{value}"
+        rows=super().to_components()
+        order={"ホーム":1,"戻る":2,"更新":3}
+        for row in rows:
+            row["components"].sort(key=lambda b:order.get(b.get("label"),0))
+        return rows
+
+    async def interaction_check(self, interaction):
+        if time.time()>=self.deadline:
+            if not getattr(interaction,"data",None):
+                await private(interaction,"操作期限が切れました。コマンドを開き直してください。")
+            return False
+        valid=await authorize(interaction, owner=self.owner, admin=self.admin)
+        if valid:
+            screen_path.set(self.path)
+        return valid
+
+    async def on_error(self, interaction, error, item):
+        await failure(interaction, error)

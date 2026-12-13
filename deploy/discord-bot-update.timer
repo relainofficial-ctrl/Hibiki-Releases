@@ -1,0 +1,11 @@
+[Unit]
+Description=Discord Bot update schedule
+
+[Timer]
+OnCalendar=*-*-* *:0/5:00 Asia/Tokyo
+Persistent=true
+AccuracySec=10s
+Unit=discord-bot-update.service
+
+[Install]
+WantedBy=timers.target

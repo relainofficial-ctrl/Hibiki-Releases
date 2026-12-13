@@ -1,0 +1,78 @@
+name: Signed release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: "python -m pip install --only-binary=:all: --no-deps -r requirements.txt"
+      - run: python -m pip check
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          python -c "from bot.images import font_path,font; assert font_path() and font(42).getmask('響').getbbox()"
+      - run: python -m unittest discover -s tests -v
+      - if: runner.os == 'Linux'
+        run: |
+          for f in deploy/*.sh; do bash -n "$f"; done
+          bash deploy/verify.sh
+          pipx run pip-audit --strict -r requirements.txt --no-deps --disable-pip
+          python -m ops.release --output "$RUNNER_TEMP/bundle" --tag "$GITHUB_REF_NAME"
+          python -m zipfile -t "$RUNNER_TEMP/bundle/discord-bot.zip"
+          python -m zipfile -e "$RUNNER_TEMP/bundle/discord-bot.zip" "$RUNNER_TEMP/extracted"
+          cd "$RUNNER_TEMP/extracted"
+          python -m unittest discover -s tests
+  publish:
+    needs: verify
+    environment: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m ops.release --output "$RUNNER_TEMP/bundle" --tag "$GITHUB_REF_NAME"
+      - name: Sign and verify
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_ED25519_PEM }}
+          TRUSTED_KEY: ${{ vars.RELEASE_PUBLIC_PEM }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/bundle"
+          test -n "$SIGNING_KEY" && test -n "$TRUSTED_KEY"
+          trap 'rm -f "$RUNNER_TEMP/private.pem"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/private.pem"
+          printf '%s\n' "$TRUSTED_KEY" > "$RUNNER_TEMP/public.pem"
+          unset SIGNING_KEY
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/private.pem" -in manifest.json -out manifest.sig
+          openssl pkeyutl -verify -pubin -rawin -inkey "$RUNNER_TEMP/public.pem" -sigfile manifest.sig -in manifest.json
+          sha256sum -c SHA256SUMS
+      - name: Publish signed assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/bundle"
+          flags=()
+          if [[ $GITHUB_REF_NAME == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" --notes-file notes.md discord-bot.zip manifest.json manifest.sig SHA256SUMS

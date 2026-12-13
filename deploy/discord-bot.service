@@ -1,0 +1,45 @@
+[Unit]
+ConditionPathExists=/etc/discord-bot/cutover-approved
+Description=Discord Bot Gateway
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=discordbot
+Group=discordbot
+WorkingDirectory=/usr/local/lib/discord-bot
+Environment=TZ=Asia/Tokyo
+Environment=PYTHONUTF8=1
+ExecStart=/usr/local/lib/discord-bot/python -I -B /usr/local/lib/discord-bot/ops/entry.py supervise
+UMask=0007
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LockPersonality=yes
+LimitCORE=0
+MemoryHigh=768M
+MemoryMax=1G
+TasksMax=128
+EnvironmentFile=/etc/discord-bot/bot.env
+ReadWritePaths=/var/lib/discord-bot/stores /var/lib/discord-bot/inbox /var/log/discord-bot
+InaccessiblePaths=/var/lib/discord-bot/backups
+Restart=on-failure
+RestartSec=15
+RestartPreventExitStatus=2
+TimeoutStopSec=120
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

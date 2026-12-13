@@ -1,0 +1,152 @@
+import discord
+from bot.access import private,is_admin
+from bot.analytics.diagnostics import flags
+from bot.shop.views import Controls
+from .core import card
+
+GROUPS={"プロフィール":("profile","stats"),"レベル・ランキング":("level","prestige","rank"),
+        "デイリー・ミッション":("daily","mission"),"ショップ":("shop","wallet"),
+        "インベントリ":("inventory",),"コレクション":("collection",),"実績・称号":("achievement","title"),
+        "シーズン":("season",),"個人設定":("settings","ping")}
+ADMIN_GROUPS={
+    "運用":{"system":"システム","operations":"運用・更新","logs":"ログ・履歴","panels":"常設パネル管理"},
+    "安全・分析":{"moderation":"モデレーション","analytics":"活動分析","activity":"活動統計"},
+    "育成・報酬":{"growth":"レベル・転生","missions":"ミッション","seasons":"シーズン","achievements":"実績・称号"},
+    "経済・装飾":{"economy":"経済","shop":"ショップ・アイテム","profiles":"プロフィール"},
+}
+ADMIN={k:v for group in ADMIN_GROUPS.values() for k,v in group.items()}
+
+
+async def available(bot):
+    store=bot.get_cog("AnalyticsSystem").store
+    enabled=await store.read_snapshot(lambda c:flags(c,store.guild))
+    commands={c.name:c for c in bot.tree.get_commands(guild=bot.target) if enabled.get(c.name,True)}
+    if "profile" in commands:
+        commands["mypage"]=commands["profile"]
+    return commands
+
+
+async def menu(i,help_mode=False):
+    await i.response.defer(ephemeral=True)
+    bot=i.client
+    commands=await available(bot)
+    compact=await bot.db.compact(i.guild_id,i.user.id)
+    lines=[]
+    options={}
+    for title,group in GROUPS.items():
+        names=[n for n in group if n in commands]
+        if not names:
+            continue
+        for n in names:
+            options[n]=title+"　/"+n
+        if help_mode and not compact:
+            lines.append("**"+title+"**\n"+"\n".join(f"`/{n}`　{commands[n].description}" for n in names))
+        else:
+            lines.append("**"+title+"**　"+"  ".join(f"`/{n}`" for n in names))
+    if help_mode:
+        lines.append("`/menu`　`/help`")
+        if is_admin(i):
+            lines.append("管理　`/admin`　`/analytics`　`/status`")
+    async def open_command(j,name):
+        if name not in options:
+            return await private(j,"メニューを開き直してください。")
+        if name not in await available(j.client):
+            return await private(j,"現在利用できません。メニューを開き直してください。")
+        cmd=commands[name]
+        if not await cmd._check_can_run(j):
+            return await private(j,"利用できません。")
+        if name=="ping":
+            return await cmd.callback(cmd.binding,j)
+        from bot.panels import open_private
+        await open_private(j,name)
+    view=Controls(i.user.id)
+    view.select("機能を開く",options,open_command,0)
+    await i.edit_original_response(embed=card(bot,"コマンド一覧" if help_mode else "メニュー","\n".join(lines)),view=view)
+
+
+async def disable_notifications(store,owner):
+    args=store.guild,str(owner)
+    def change(c):
+        for table,assign in [("xp_notifications","mode='off'"),("coin_preferences","notify=0"),
+                ("mission_preferences","complete=0,daily=0,available=0"),
+                ("profiles","revision=revision+1,data=json_set(data,'$.notify',json('false'),'$.notify_title',json('false'))"),
+                ("season_preferences","start_notice=0,end_notice=0,reward_notice=0")]:
+            c.execute(f"UPDATE {table} SET {assign} WHERE guild=? AND member=?",args)
+        c.execute("DELETE FROM season_notifications WHERE guild=? AND member=?",args)
+    await store.tx(change)
+
+
+async def logs(i):
+    s=i.client.get_cog("AnalyticsSystem").store
+    def read(c):
+        events=list(c.execute("SELECT stamp,kind,detail FROM diagnostic_history WHERE guild=? ORDER BY stamp DESC LIMIT 6",(s.guild,)))
+        changes=list(c.execute("SELECT stamp,admin,kind FROM analytics_changes WHERE guild=? ORDER BY stamp DESC LIMIT 5",(s.guild,)))
+        return events,changes
+    await i.response.defer()
+    events,changes=await s.read_snapshot(read)
+    view=Controls(i.user.id,admin=True)
+    view.section="logs"
+    async def history(j):
+        from bot.moderation.panel import History
+        await History(j.user.id,j.client.get_cog("Moderation"),False).render(j)
+    view.button("検知履歴",history,0)
+    lines=[f"<t:{t}:R>　{k}　{v}" for t,k,v in events]
+    lines+=[f"<t:{t}:R>　分析設定 {k} ・ 管理者 {m}" for t,m,k in changes]
+    await i.edit_original_response(embed=card(i.client,"ログ・履歴","\n".join(lines) or "記録なし"),view=view)
+
+
+async def route(i,key):
+    from .core import AdminPanel,status
+    if key=="panels":
+        from bot.panels import dashboard
+        return await dashboard(i)
+    if key=="operations":
+        from bot.operations import dashboard
+        await i.response.defer()
+        return await dashboard(i)
+    if key in ("activity","growth","missions"):
+        from bot.activity.panel import show as activity
+        from bot.growth.settings import dashboard as growth
+        from bot.missions.panels import dashboard as missions
+        await i.response.defer()
+        return await {"activity":activity,"growth":growth,"missions":missions}[key](i,deferred=True)
+    if key=="analytics":
+        from bot.analytics.views import update_overview
+        return await update_overview(i)
+    if key=="logs":
+        return await logs(i)
+    if key=="system":
+        await i.response.defer()
+        view=Controls(i.user.id,admin=True)
+        view.section="system"
+        return await i.edit_original_response(embed=await status(i.client),view=view)
+    if key=="achievements":
+        from bot.profile.admin import dashboard
+        await i.response.defer()
+        return await dashboard(i,achievements=True)
+    await getattr(AdminPanel(i.user.id),key).callback(i)
+
+
+def navigation(view):
+    from .core import home
+    key=getattr(view,"section",None)
+    if not key:
+        key=type(view).__module__.split(".")[1]
+        if key=="profile":
+            key="profiles"
+    async def refresh(i):
+        await route(i,key)
+    if key not in ADMIN:
+        return
+    for label,callback in (("ホーム",home),("戻る",refresh if type(view).__name__ in ("Confirm","History","Apply") or
+            getattr(view,"nested",False) else home),("更新",refresh)):
+        if any(getattr(b,"label",None)==label or (label=="更新" and getattr(b,"label",None) in ("更新","状態を更新")) for b in view.children):
+            continue
+        for row in (4,3,2,1,0):
+            button=discord.ui.Button(label=label,row=row)
+            button.callback=callback
+            try:
+                view.add_item(button)
+                break
+            except ValueError:
+                continue

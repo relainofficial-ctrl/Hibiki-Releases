@@ -1,0 +1,11 @@
+[Unit]
+Description=Discord Bot backup schedule
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:00:00 Asia/Tokyo
+Persistent=true
+AccuracySec=10s
+Unit=discord-bot-backup.service
+
+[Install]
+WantedBy=timers.target

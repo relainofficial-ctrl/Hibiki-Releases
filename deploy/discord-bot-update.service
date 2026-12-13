@@ -1,0 +1,36 @@
+[Unit]
+ConditionPathExists=/etc/discord-bot/cutover-approved
+Description=Discord Bot update
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+User=discordupdate
+Group=discordbot
+WorkingDirectory=/usr/local/lib/discord-bot
+Environment=TZ=Asia/Tokyo
+Environment=PYTHONUTF8=1
+ExecStart=/usr/local/lib/discord-bot/python -I -B /usr/local/lib/discord-bot/ops/entry.py update
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LockPersonality=yes
+LimitCORE=0
+MemoryHigh=768M
+MemoryMax=1G
+TasksMax=128
+ReadWritePaths=/var/lib/discord-bot /opt/discord-bot
+TimeoutStartSec=60min
