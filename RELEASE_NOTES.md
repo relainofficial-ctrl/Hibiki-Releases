@@ -1,3 +1,3 @@
-Hibiki v0.1.0-beta.7
+Hibiki v0.1.0-beta.8
 
-Linux移行前の照合、二重起動防止、署名検証と配布対象の検査を追加。常設パネルとモバイル向け一覧を含みます。新規シーズン素材の文字を拡大しました。移行時は MIGRATION_PLAN.md を確認してください。
+Drain outstanding SQLite workers before removing temporary test databases on Windows. No schema changes.

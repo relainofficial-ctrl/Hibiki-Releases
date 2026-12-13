@@ -1,6 +1,6 @@
 # Hibiki ｜ Discord Bot
 
-**v0.1.0-beta.7** · Python 3.12 · discord.py · SQLite WAL
+**v0.1.0-beta.8** · Python 3.12 · discord.py · SQLite WAL
 
 ## beta.7 配備準備
 

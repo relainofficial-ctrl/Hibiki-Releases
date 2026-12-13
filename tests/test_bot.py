@@ -56,6 +56,9 @@ class Commands(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        # LIFO: close the bot, drain SQLite workers, then remove the database.
+        # Cancelling a to_thread awaiter does not stop an active worker on Windows.
+        self.addAsyncCleanup(asyncio.get_running_loop().shutdown_default_executor)
         path = Path(tmp.name)
         self.bot = await self.enterAsyncContext(Bot(Config("dummy", 12, "Test", path, path)))
         with patch.object(self.bot.tree, "sync", AsyncMock(return_value=[])) as sync:
@@ -93,7 +96,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(cmd.default_permissions.administrator)
             self.assertFalse(await cmd._check_can_run(self.i))
         self.i.permissions.administrator = True
-        self.assertIn("v0.1.0-beta.7", str((await self.invoke("status"))["embed"].to_dict()))
+        self.assertIn("v0.1.0-beta.8", str((await self.invoke("status"))["embed"].to_dict()))
         panel = (await self.invoke("admin"))["view"]
         self.assertTrue(await panel.interaction_check(self.i))
         await panel.children[0].callback(self.i)
