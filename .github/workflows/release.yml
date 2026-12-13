@@ -33,17 +33,12 @@ jobs:
           for f in deploy/*.sh; do bash -n "$f"; done
           bash deploy/verify.sh
           pipx run pip-audit --strict -r requirements.txt --no-deps --disable-pip
-          python -m ops.release --output "$RUNNER_TEMP/bundle" --tag "$GITHUB_REF_NAME"
-          python -m zipfile -t "$RUNNER_TEMP/bundle/discord-bot.zip"
-          python -m zipfile -e "$RUNNER_TEMP/bundle/discord-bot.zip" "$RUNNER_TEMP/extracted"
-          cd "$RUNNER_TEMP/extracted"
-          python -m unittest discover -s tests
-  publish:
+  package:
     needs: verify
-    environment: release
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      checksum: ${{ steps.pack.outputs.checksum }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,7 +46,64 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m ops.release --output "$RUNNER_TEMP/bundle" --tag "$GITHUB_REF_NAME"
+      - run: "python -m pip install --only-binary=:all: --no-deps -r requirements.txt"
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - name: Build one candidate and bind its bytes to this run
+        id: pack
+        run: |
+          set -euo pipefail
+          python -m ops.release --output "$RUNNER_TEMP/bundle" --tag "$GITHUB_REF_NAME"
+          cd "$RUNNER_TEMP/bundle"
+          sha256sum -c SHA256SUMS
+          tar -cf ../candidate.tar discord-bot.zip manifest.json SHA256SUMS notes.md
+          echo "checksum=$(sha256sum ../candidate.tar | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Test the packaged source
+        run: |
+          set -euo pipefail
+          python -m zipfile -t "$RUNNER_TEMP/bundle/discord-bot.zip"
+          python -m zipfile -e "$RUNNER_TEMP/bundle/discord-bot.zip" "$RUNNER_TEMP/extracted"
+          cd "$RUNNER_TEMP/extracted"
+          python -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.tar
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: package
+    environment: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Reject any difference before signing
+        env:
+          EXPECTED: ${{ needs.package.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  candidate.tar\n' "$EXPECTED" | sha256sum -c -
+          mkdir bundle
+          tar -xf candidate.tar -C bundle
+          cd bundle
+          sha256sum -c SHA256SUMS
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          m = json.loads(pathlib.Path("manifest.json").read_bytes())
+          data = pathlib.Path("discord-bot.zip").read_bytes()
+          if (m["version"] != os.environ["GITHUB_REF_NAME"] or m["archive"] != "discord-bot.zip"
+                  or m["size"] != len(data) or m["sha256"] != hashlib.sha256(data).hexdigest()):
+              raise SystemExit("Manifest does not match the verified candidate")
+          PY
       - name: Sign and verify
         env:
           SIGNING_KEY: ${{ secrets.RELEASE_ED25519_PEM }}
