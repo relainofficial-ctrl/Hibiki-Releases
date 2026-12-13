@@ -105,27 +105,21 @@ class Browser(Controls):
                 counts = rates(items,owned)
                 lines.append("　".join(f"{k} {a}/{b} ({a/b:.1%})" for k,(a,b) in counts.items()
                                        if k in ("全体","限定","常設")))
-                seasons = sorted({x.season for x in candidates if x.season}, reverse=True)
-                if seasons:
-                    choices = ["*",*seasons]
-                    if len(choices)<=25:
-                        self.select("シーズン",{"*":"全期間",**{s:s for s in seasons}},
-                                    self.filter("season"),2,self.season)
-                    else:
-                        idx = choices.index(self.season) if self.season in choices else 0
-                        async def change(j):
-                            await self.filter("season")(j,choices[(idx+1)%len(choices)])
-                        self.button("次のシーズン",change,2)
-                    lines.append("対象　"+("全期間" if self.season=="*" else self.season))
-                    if self.season in counts:
-                        a,b = counts[self.season]
-                        lines.append(f"シーズン収集率　{a}/{b}　{a/b:.1%}")
+                if self.season in counts:
+                    a,b = counts[self.season]
+                    lines.append(f"シーズン収集率　{a}/{b}　{a/b:.1%}")
 
-            self.select("種別",{"*":"すべての種別",**CATEGORIES},self.filter("category"),0,self.category)
-            self.select("レアリティ",{"*":"全レアリティ",**{str(n):v for n,v in enumerate(RARITY_JA)}},
-                        self.filter("rarity"),1,self.rarity)
-            candidates = [x for x in candidates if self.category in ("*",x.category)
-                          and self.rarity in ("*",str(x.rarity)) and self.season in ("*",x.season)]
+        async def filters(j):
+            await j.response.defer()
+            await self.filters(j)
+        self.button("絞り込み",filters,3 if self.mode=="shop" else 2)
+        active=[v for v in (CATEGORIES.get(self.category),
+                RARITY_JA[int(self.rarity)] if self.rarity!="*" else None,
+                self.season if self.season!="*" else None) if v]
+        if active:
+            lines.append("条件　"+" ・ ".join(active))
+        candidates = [x for x in candidates if self.category in ("*",x.category)
+                      and self.rarity in ("*",str(x.rarity)) and self.season in ("*",x.season)]
         size=3 if layout=="detail" else 6
         pages = max(1,(len(candidates)+size-1)//size)
         self.page = max(0,min(self.page,pages-1))
@@ -165,15 +159,8 @@ class Browser(Controls):
             options={"item:"+x.code:x.name for x in shown}
             options.update({"mode:"+k:"表示 ・ "+v for k,v in LIST_MODES.items()})
             if self.mode=="collection":
-                if not self.path and not getattr(i,"key",None):
-                    self.button("収集率",self.summary)
-                elif any(child.row==2 for child in self.children):
-                    options["summary"]="収集率"
-                else:
-                    self.button("収集率",self.summary,2)
+                self.button("収集率",self.summary,2)
             async def action(j,value):
-                if value=="summary":
-                    return await self.summary(j)
                 prefix,key=value.split(":",1)
                 if prefix=="mode":
                     return await switch(j,key)
@@ -197,6 +184,45 @@ class Browser(Controls):
                              await store.read(read),states,1 if layout=='detail' else 2,fallback=fallback)
         else:
             await i.edit_original_response(embed=embed,view=self,attachments=[])
+
+    async def filters(self,i,page=0):
+        view=Controls(self.owner)
+        view.path=self.path
+        def choose(field):
+            async def apply(j,value):
+                await j.response.defer()
+                setattr(self,field,value)
+                self.page=0
+                await self.filters(j,page)
+            return apply
+        view.select("種別",{"*":"すべての種別",**CATEGORIES},choose("category"),0,self.category)
+        view.select("レアリティ",{"*":"全レアリティ",**{str(n):v for n,v in enumerate(RARITY_JA)}},
+                    choose("rarity"),1,self.rarity)
+        if self.mode=="collection":
+            items=(await system(i).store.data(self.owner))[0]
+            seasons=sorted({x.season for x in items.values() if x.season},reverse=True)
+            if seasons:
+                page=min(page,(len(seasons)-1)//24)
+                shown=seasons[24*page:24*(page+1)]
+                view.select("シーズン",{"*":"全期間",**{s:s for s in shown}},choose("season"),2,self.season)
+                if len(seasons)>24:
+                    def turn(delta):
+                        async def move(j):
+                            await j.response.defer()
+                            await self.filters(j,page+delta)
+                        return move
+                    view.button("前の期間",turn(-1),3,disabled=not page)
+                    view.button("次の期間",turn(1),3,disabled=24*(page+1)>=len(seasons))
+        async def reset(j):
+            await j.response.defer()
+            self.category=self.rarity=self.season="*"
+            self.page=0
+            await self.show(j)
+        view.button("条件を解除",reset,3)
+        view.button("戻る",self.back,4,primary=True)
+        label=TITLES[self.mode]+" ｜ 絞り込み"
+        await i.edit_original_response(content=None,embed=card(i.client,label,"条件を選び、戻ると一覧に反映されます。"),
+                                       attachments=[],view=view)
 
     def filter(self,name):
         async def choose(i,value):

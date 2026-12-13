@@ -89,8 +89,20 @@ class Panel(discord.ui.View):
                 item.custom_id=f"panel.{int(self.deadline)}.{value}"
         rows=super().to_components()
         order={"ホーム":1,"戻る":2,"更新":3}
-        for row in rows:
-            row["components"].sort(key=lambda b:order.get(b.get("label"),0))
+        # Discord allows five buttons per row. Keep navigation together at the bottom.
+        nav=[b for row in rows for b in row["components"] if b.get("label") in order]
+        if nav:
+            other=[dict(row,components=[b for b in row["components"] if b not in nav]) for row in rows]
+            other=[row for row in other if row["components"]]
+            nav.sort(key=lambda b:order[b["label"]])
+            if len(other)<5 and len(nav)<=5:
+                rows=other+[dict(type=1,components=nav)]
+            elif other and all(b["type"]==2 for b in other[-1]["components"]) and len(other[-1]["components"])+len(nav)<=5:
+                other[-1]["components"].extend(nav)
+                rows=other
+            else:
+                for row in rows:
+                    row["components"].sort(key=lambda b:order.get(b.get("label"),0))
         return rows
 
     async def interaction_check(self, interaction):

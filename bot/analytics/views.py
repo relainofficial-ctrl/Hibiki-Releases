@@ -86,7 +86,7 @@ async def dashboard(i,category="overview",key="7",values=None,chart=None,unit="d
     refresh=update(page)
     from bot.extensions.core import home
     view.button("ホーム",home)
-    view.button("概要へ",update_overview)
+    view.button("戻る",update_overview)
     view.button("更新",refresh)
     view.button("定期レポート・設定",configure)
     lines=[]

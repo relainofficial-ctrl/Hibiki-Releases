@@ -62,7 +62,7 @@ class Spec:
     @classmethod
     def new(cls,kind):
         title,keys=KINDS[kind]
-        return cls(uuid4().hex,kind,keys,title)
+        return cls(uuid4().hex,kind,("admin",) if kind=="admin" else keys,title)
 
     def validate(self):
         allowed=KINDS["admin"][1] if self.kind=="admin" else PUBLIC
@@ -253,7 +253,10 @@ async def render(bot,p):
     enabled=await available(bot)
     keys=[k for k in p.features if k in enabled]
     body=p.description
+    if p.kind=="admin" and body==Spec.description:
+        body=None
     if not keys:
+        body=body or ""
         body+="\n現在利用できる機能はありません。"
     if p.public and p.kind in enabled:
         store=bot.get_cog("SeasonSystem").store
@@ -507,6 +510,10 @@ async def dashboard(i,page=0):
         await editor(j,Spec.new(key))
     async def choose(j,key):
         await editor(j,rows[key])
+    async def create_admin(j):
+        if await authorize(j,owner=i.user.id,admin="panels"):
+            await editor(j,Spec.new("admin"))
+    v.button("管理者専用パネルを作成",create_admin,2,primary=True)
     v.select("新規作成 ・ 種類を選択",{k:t for k,(t,_) in KINDS.items()},create,0)
     if entries:
         v.select("配置済み ・ 編集と修復",{p.id:p.title+" ｜ "+p.id[:8]+" "+p.state for p in entries},choose,1)
@@ -515,9 +522,10 @@ async def dashboard(i,page=0):
     async def nxt(j):
         await dashboard(j,page+1)
     if len(rows)>20:
-        v.button("前へ",prev,disabled=not page)
-        v.button("次へ",nxt,disabled=(page+1)*20>=len(rows))
+        v.button("前へ",prev,3,disabled=not page)
+        v.button("次へ",nxt,3,disabled=(page+1)*20>=len(rows))
     v.button("ホーム",home)
+    v.button("戻る",home)
     v.button("更新",dashboard)
     app=i.client.get_cog("Panels")
     risks=await app.risks()
@@ -580,7 +588,7 @@ async def editor(i,p):
     async def destination(j):
         target=j.guild.get_channel(ch.values[0].id)
         if not isinstance(target,discord.TextChannel) or not target.permissions_for(j.user).view_channel:
-            return await private(j,"閲覧できるチャンネルは指定できません。")
+            return await private(j,"閲覧できるテキストチャンネルを指定してください。")
         await editor(j,replace(p,channel=target.id))
     ch.callback=destination
     v.add_item(ch)
@@ -610,6 +618,8 @@ async def editor(i,p):
     v.button("固定 "+("ON" if p.pinned else "OFF"),pin,3)
     if p.kind in ("rank","season"):
         v.button("公開表示 "+("ON" if p.public else "OFF"),public,3)
+    from bot.extensions.core import home
+    v.button("ホーム",home)
     v.button("戻る",dashboard)
     old=(await i.client.get_cog("Panels").records.rows()).get(p.id) if p.revision else None
     safe=old and old.message and old.state=="稼働中" and old.channel==p.channel and not (old.public or p.public) and old.pinned==p.pinned
@@ -625,7 +635,7 @@ async def editor(i,p):
             done=Manage(j.user.id)
             done.button("戻る",dashboard)
             await j.edit_original_response(content="更新しました。",attachments=[],embed=None,view=done)
-        v.button("更新",update,primary=True)
+        v.button("変更を保存",update,primary=True)
     v.button("プレビュー" if safe else "配置・修復の確認",preview,primary=not safe,disabled=not p.channel)
     if p.revision:
         v.button("削除",remove)

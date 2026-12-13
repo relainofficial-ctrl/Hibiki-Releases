@@ -98,7 +98,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(cmd.default_permissions)
             self.assertFalse(await cmd._check_can_run(self.i))
         self.i.guild.owner_id = self.i.user.id
-        self.assertIn("v0.1.0-beta.9", str((await self.invoke("status"))["embed"].to_dict()))
+        self.assertIn("v0.1.0-beta.10", str((await self.invoke("status"))["embed"].to_dict()))
         panel = (await self.invoke("admin"))["view"]
         self.assertTrue(await panel.interaction_check(self.i))
         await panel.children[0].callback(self.i)

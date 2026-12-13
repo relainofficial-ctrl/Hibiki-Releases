@@ -254,6 +254,68 @@ class Permanent(IsolatedAsyncioTestCase):
             self.assertEqual(child.owner,44)
         self.msg.edit.assert_not_awaited()
 
+    async def test_filter_navigation(self):
+        for key in ("collection","inventory","shop"):
+            view=(await self.screen(key))["view"]
+            async def click(panel,name):
+                self.assertTrue(await panel.interaction_check(self.i))
+                await next(b for b in panel.children if getattr(b,"label",None)==name).callback(self.i)
+                result=self.i.edit_original_response.await_args.kwargs["view"]
+                rows=result.to_components()
+                self.assertLessEqual(len(rows),5)
+                self.assertEqual([c["label"] for c in rows[-1]["components"]][-3:],["ホーム","戻る","更新"])
+                return result
+            panel=await click(view,"絞り込み")
+            for row,value in [(0,"frame"),(1,"0")]:
+                menu=next(b for b in panel.children if b.row==row)
+                menu._values=[value]
+                await menu.callback(self.i)
+                panel=self.i.edit_original_response.await_args.kwargs["view"]
+                panel.to_components()
+            result=await click(panel,"戻る")
+            self.assertEqual((result.category,result.rarity),("frame","0"))
+            result=await click(await click(result,"絞り込み"),"条件を解除")
+            self.assertEqual((result.category,result.rarity,result.season),("*","*","*"))
+
+    async def test_admin_panel_route_coverage(self):
+        from bot.extensions.navigation import ADMIN
+        cmd=self.bot.tree.get_command("admin",guild=self.bot.target)
+        self.assertIsNone(cmd.to_dict(self.bot.tree).get("default_member_permissions"))
+        self.assertTrue(cmd.guild_only)
+        p=await self.app.apply(replace(Spec.new("admin"),channel=14))
+        self.assertEqual(p.features,("admin",))
+        await self.app.views[p.id].children[0].callback(self.i)
+        view=self.i.edit_original_response.await_args.kwargs["view"]
+        menu=next(x for x in view.children if isinstance(x,discord.ui.Select))
+        reached=set()
+        for opt in menu.options:
+            menu._values=[opt.value]
+            await menu.callback(self.i)
+            screen=self.i.edit_original_response.await_args.kwargs["view"]
+            self.assertLessEqual(len(screen.to_components()),5)
+            reached.update(b.label for b in screen.children if isinstance(b,discord.ui.Button))
+        self.assertEqual(reached, (set(ADMIN.values())-{"システム"}) | {"詳細診断","更新"})
+        self.msg.edit.assert_not_awaited()
+
+    async def test_all_21_from_standard_panels(self):
+        p=await self.app.apply(self.p)
+        await self.app.views[p.id].children[-1].callback(self.i)
+        settings=self.i.edit_original_response.await_args.kwargs["view"]
+        await next(b for b in settings.children if getattr(b,"label",None)=="全機能").callback(self.i)
+        view=self.i.edit_original_response.await_args.kwargs["view"]
+        menu=view.children[0]
+        names={"admin","analytics","status","help","menu"}
+        for opt in menu.options:
+            menu._values=[opt.value]
+            self.i.edit_original_response.reset_mock()
+            await menu.callback(self.i)
+            panel=self.i.edit_original_response.await_args.kwargs["view"]
+            self.assertEqual(panel.owner,44)
+            self.assertLessEqual(len(panel.to_components()),5)
+            names.add(opt.value)
+        self.assertEqual(names,{c.name for c in self.bot.tree.get_commands(guild=self.bot.target)})
+        self.assertEqual(len(names),21)
+
     async def test_home_routes(self):
         from bot.panels import MAIN,NAMES
         p=await self.app.apply(self.p)

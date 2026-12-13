@@ -12,6 +12,7 @@ import discord
 from ops.common import JST,check,read,save,lock,version
 from ops.policy import preferences
 from . import VERSION
+from .permissions import can
 from .access import private,authorize
 from .extensions.core import card
 from .shop.admin import modal
@@ -46,6 +47,23 @@ def minutes(text):
     return h*60+m
 
 
+def backup_summary(online,now=None):
+    loc=location()
+    bot="接続中" if online else "接続待ち"
+    if not loc:
+        return f"Bot　{bot}\n運用サービス未設定\n最終成功・次回予定　不明"
+    state=read(loc.status,{})
+    last=state.get("backup")
+    dt=datetime.now(JST) if now is None else now.astimezone(JST)
+    due=dt.replace(hour=dt.hour//6*6,minute=0,second=0,microsecond=0)+timedelta(hours=6)
+    result=("失敗" if state.get("backup_error") else "記録なし" if not last else
+            "遅延・要確認" if dt.timestamp()-last>6*3600+600 else "成功")
+    health="メンテナンス中" if loc.journal.exists() else state.get("health") or "未確認"
+    return (f"**バックアップ　{result}**\n最終成功　{stamp(last)}\n"
+            f"次回予定　{due:%m/%d %H:%M} JST（標準設定）\n"
+            f"Bot　{bot}　・　ヘルスチェック　{health}")
+
+
 def stamp(t):
     return f"<t:{int(t)}:f>" if t else "未記録"
 
@@ -77,6 +95,8 @@ async def notify_owner(guild):
 
 
 async def dashboard(i,note=""):
+    if not await authorize(i,admin="operations"):
+        return
     l=location()
     view=Controls(i.user.id,admin="operations")
     view.section="operations"
@@ -87,27 +107,27 @@ async def dashboard(i,note=""):
     display=dict(cfg,approved="",when=0) if cfg["approved"] and version(cfg["approved"])<=version(VERSION) else cfg
     state=read(l.status,{})
     latest=state.get("latest","")
-    dt=datetime.now(JST)
-    due=dt.replace(hour=dt.hour//6*6,minute=0,second=0,microsecond=0)+timedelta(hours=6)
     usage=shutil.disk_usage(l.state)
-    backup=state.get("backup")
     lines=[note,f"稼働中　**{VERSION}**　最新 {latest or '未確認'}",policy(display),
            "最終確認 "+stamp(state.get("checked")),state.get("notes","")[:650],
            "更新 "+("メンテナンス中" if l.journal.exists() else state.get("failure") or "待機中"),
            "ヘルスチェック "+state.get("health","未実施"),
-           "バックアップ "+(state.get("backup_error") or ("正常" if backup else "未実施")),
-           "前回 "+stamp(backup)+"　次回 "+stamp(due.timestamp()),
            f"ストレージ {usage.used/2**30:.1f} / {usage.total/2**30:.1f} GiB",
            "**更新・障害履歴**"]
-    lines.extend(f"<t:{t}:R> {kind} {detail}" for t,kind,detail in state.get("history",[])[:10])
+    lines.extend(f"<t:{t}:R> {kind} {detail}" for t,kind,detail in state.get("history",[])[:5] if kind!="backup")
 
     lines.extend(f"<t:{t}:R>　{reason}" for t,reason in read(l.state/"inbox/incidents.json",[])[:4])
 
+    if not await can(i,"access"):
+        return await i.edit_original_response(embed=card(i.client,"運用・更新 ｜ 閲覧のみ","\n".join(lines)),view=view)
+
     async def confirm(j,new):
-        panel=Controls(i.user.id,admin="operations")
+        if not await authorize(j,owner=i.user.id,admin="access"):
+            return
+        panel=Controls(i.user.id,admin="access")
         panel.navigation=False
         async def accept(k):
-            if not await authorize(k,owner=i.user.id,admin="operations"):
+            if not await authorize(k,owner=i.user.id,admin="access"):
                 return
             await k.response.defer()
             try:
@@ -137,15 +157,17 @@ async def dashboard(i,note=""):
         await confirm(j,dict(cfg,approved=latest,when=t))
 
     async def clear(j):
+        if not await authorize(j,owner=i.user.id,admin="access"):
+            return
         await j.response.defer()
         await confirm(j,dict(cfg,approved="",when=0,auto=False))
 
-    view.button("設定",modal("operations",i.user.id,"更新設定（変更時は予約解除）",[
+    view.button("設定",modal("access",i.user.id,"更新設定（変更時は予約解除）",[
         ("Stable / Beta",cfg["channel"]),("自動適用 1 / 0",int(cfg["auto"])),
         ("開始 HH:MM",clock(cfg["start"])),("終了 HH:MM",clock(cfg["end"])),
         ("所有者DM通知 1 / 0",int(cfg["notify"]))],edit),0)
     if latest and version(latest)>version(VERSION):
-        view.button("更新要求・予約",modal("operations",i.user.id,"署名確認済みの版を承認",
+        view.button("更新要求・予約",modal("access",i.user.id,"署名確認済みの版を承認",
             [("JST YYYY-MM-DD HH:MM（空欄は次回確認時）","")],schedule),0)
     view.button("自動適用・予約を停止",clear,0)
     await i.edit_original_response(embed=card(i.client,"運用・更新","\n".join(lines)),view=view)

@@ -27,6 +27,8 @@ class Delegation(IsolatedAsyncioTestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name).resolve()
+        (self.root/"control").mkdir()
+        (self.root/"inbox").mkdir()
         self.db=Database(self.root/"mock.db")
         await self.db.initialize(12)
         self.roles={n:NS(id=n,managed=n==4) for n in (2,3,4,12)}
@@ -153,3 +155,54 @@ class Delegation(IsolatedAsyncioTestCase):
         for table,rows in before.items():
             self.assertEqual(after[table],rows,table)
         self.assertEqual((await records.rows())[spec.id],spec)
+
+    async def test_admin_bit_requires_explicit_delegation(self):
+        self.roles[2].permissions=discord.Permissions(administrator=True)
+        self.assertFalse(await can(self.i,"hub"))
+        await change(self.owner,"admin",2,{"operations","analytics"},0)
+        self.assertTrue(await can(self.i,"hub"))
+        self.assertFalse(await can(self.i,"access"))
+        self.assertFalse(await can(self.i,"panels"))
+        self.assertTrue(await can(self.i,"analytics"))
+
+    async def test_read_only_and_owner_transfer(self):
+        from bot.operations import dashboard
+        from ops.common import save
+        import os
+        from unittest.mock import patch
+        save(self.root/"control/status.json",dict(latest="v9.0.0"))
+        await change(self.owner,"admin",2,{"operations"},0)
+        with patch.dict(os.environ,BOT_OPERATIONS=str(self.root)):
+            await dashboard(self.i)
+            out=self.i.edit_original_response.await_args.kwargs
+            self.assertIn("閲覧のみ",out["embed"].title)
+            self.assertEqual(out["view"].children,[])
+            self.guild.owner_id=20
+            await dashboard(self.i)
+            view=self.i.edit_original_response.await_args.kwargs["view"]
+            request=next(x for x in view.children if x.label=="更新要求・予約")
+            await request.callback(self.i)
+            form=self.i.response.send_modal.await_args.args[0]
+            await form.on_submit(self.i)
+            confirm=self.i.edit_original_response.await_args.kwargs["view"]
+            self.guild.owner_id=10
+            self.assertTrue(await can(self.i,"operations"))
+            self.assertFalse(await form.interaction_check(self.i))
+            self.assertFalse(await confirm.interaction_check(self.i))
+            await confirm.children[1].callback(self.i)
+            self.assertFalse((self.root/"inbox/settings.json").exists())
+
+    async def test_backup_boundary(self):
+        from bot.operations import backup_summary,JST,datetime
+        from ops.common import save
+        from unittest.mock import patch
+        import os
+        now=datetime(2026,12,31,18,0,tzinfo=JST)
+        with patch.dict(os.environ,BOT_OPERATIONS=str(self.root)):
+            for last,error,status in [(0,"","記録なし"),(now.timestamp(),"","成功"),
+                                      (now.timestamp()-30000,"","遅延"),(now.timestamp(),"reason","失敗")]:
+                save(self.root/"control/status.json",{"backup":last,"backup_error":error})
+                text=backup_summary(True,now)
+                self.assertIn("01/01 00:00 JST",text)
+                self.assertIn(status,text)
+                self.assertNotIn("reason",text)

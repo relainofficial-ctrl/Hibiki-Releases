@@ -2,6 +2,7 @@ import asyncio
 import discord
 
 from bot.access import authorize, private
+from bot.operations import backup_summary
 from bot.permissions import SLOTS, categories, change, grants, policy, valid_role
 from bot.shop.views import Controls
 from .core import card
@@ -19,12 +20,7 @@ async def display(i, key, slot="admin", note=""):
     uid = i.user.id
     view = Controls(uid,admin=key)
     if key=="backup":
-        from bot.operations import location, read, stamp
-        loc=location()
-        state=read(loc.status,{}) if loc else {}
-        body=state.get("backup_error") or "最終保全　"+stamp(state.get("backup"))
-        if not loc:
-            body="Linux運用サービス未設定"
+        body=await asyncio.to_thread(backup_summary,i.client.is_ready())
     elif key=="members":
         picker=discord.ui.UserSelect(placeholder="メンバーの権限を確認",row=0)
         async def inspect(j):

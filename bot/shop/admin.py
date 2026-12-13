@@ -44,6 +44,8 @@ class Form(discord.ui.Modal):
         return await authorize(i,owner=self.owner,admin=self.scope)
 
     async def on_submit(self,i):
+        if not await self.interaction_check(i):
+            return
         await i.response.defer()
         try:
             await self.submit(i,*(input_value(field) for field in self.children))
@@ -58,6 +60,8 @@ class Form(discord.ui.Modal):
 
 def modal(scope,owner,title,fields,submit):
     async def open_form(i):
+        if not await authorize(i,owner=owner,admin=scope):
+            return
         await i.response.send_modal(Form(owner,title,fields,submit,scope))
     return open_form
 

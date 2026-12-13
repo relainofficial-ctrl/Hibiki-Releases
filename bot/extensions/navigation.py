@@ -33,6 +33,7 @@ async def menu(i,help_mode=False):
     bot=i.client
     commands=await available(bot)
     compact=await bot.db.compact(i.guild_id,i.user.id)
+    from bot.panels import MAIN,NAMES,open_private
     lines=[]
     options={}
     for title,group in GROUPS.items():
@@ -40,13 +41,15 @@ async def menu(i,help_mode=False):
         if not names:
             continue
         for n in names:
-            options[n]=title+"　/"+n
-        if help_mode and not compact:
-            lines.append("**"+title+"**\n"+"\n".join(f"`/{n}`　{commands[n].description}" for n in names))
-        else:
-            lines.append("**"+title+"**　"+"  ".join(f"`/{n}`" for n in names))
+            options[n]=NAMES.get(n,"接続診断")
+        if help_mode and compact:
+            lines.append(" ".join(f"`/{n}`" for n in names))
     if help_mode:
-        lines.append("`/menu`　`/help`")
+        if not compact:
+            lines.extend(["常設パネルから選択し、詳細は「機能一覧」へ。",
+                          "ホームで最初の画面へ。戻るで前の画面へ。",
+                          "ヘルプの表示形式は個人設定から変更できます。"])
+        lines.append("`/menu` メニュー　`/help` 案内　`/ping` 接続診断")
         allowed=await grants(i)
         if allowed:
             lines.append("管理　/admin"+("　/analytics" if "analytics" in allowed else "")+("　/status" if "system" in allowed else ""))
@@ -59,10 +62,9 @@ async def menu(i,help_mode=False):
         if not await cmd._check_can_run(j):
             return await private(j,"利用できません。")
         from bot.panels import open_private
-        await open_private(j,name)
+        await open_private(j,name,parent="menu")
     view=Controls(i.user.id)
-    view.select("機能を開く",options,open_command,0)
-    from bot.panels import MAIN,NAMES,open_private
+    view.select("機能一覧",options,open_command,0)
     for n,key in enumerate(MAIN):
         if key not in commands:
             continue
@@ -91,7 +93,7 @@ async def menu(i,help_mode=False):
             await j.response.edit_message(embed=None,attachments=[],content="公開情報を確認",view=panel)
         view.button(name,lookup,3)
     await i.edit_original_response(embed=card(bot,"利用案内" if help_mode else "ホーム",
-        "\n".join(lines) if help_mode else "詳細は機能一覧から選択できます。"),view=view)
+        "\n".join(lines) if help_mode else None),view=view)
 
 
 async def disable_notifications(store,owner):
@@ -175,8 +177,11 @@ def navigation(view):
         await route(i,key)
     if key not in ADMIN:
         return
+    async def back(i):
+        group=next((name for name,items in ADMIN_GROUPS.items() if key in items),None)
+        await home(i,group)
     for label,callback in (("ホーム",home),("戻る",refresh if type(view).__name__ in ("Confirm","History","Apply") or
-            getattr(view,"nested",False) else home),("更新",refresh)):
+            getattr(view,"nested",False) else back),("更新",refresh)):
         if any(getattr(b,"label",None)==label or (label=="更新" and getattr(b,"label",None) in ("更新","状態を更新")) for b in view.children):
             continue
         for row in (4,3,2,1,0):
