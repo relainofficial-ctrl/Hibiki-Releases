@@ -26,7 +26,7 @@ class Delegation(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root=Path(tmp.name)
+        self.root=Path(tmp.name).resolve()
         self.db=Database(self.root/"mock.db")
         await self.db.initialize(12)
         self.roles={n:NS(id=n,managed=n==4) for n in (2,3,4,12)}
