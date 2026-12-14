@@ -26,7 +26,7 @@ class Quality(unittest.IsolatedAsyncioTestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.addAsyncCleanup(asyncio.get_running_loop().shutdown_default_executor)
-        self.db = Database(Path(tmp.name) / 'audit.db')
+        self.db = Database(Path(tmp.name).resolve() / 'audit.db')
         await self.db.initialize(12)
         self.ledger = Ledger(self.db, 12, lambda *_: None)
         self.m = MissionStore(self.db, 12)
