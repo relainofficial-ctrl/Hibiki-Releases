@@ -44,7 +44,7 @@ sudo systemd-run -u hibiki-ci-sshd /usr/sbin/sshd -D -e -f /etc/hibiki-ci/sshd
 sudo systemd-run -u hibiki-ci --setenv="LD_LIBRARY_PATH=$pythonLocation/lib" -p User=hb-ci -p WorkingDirectory="$base" -p UMask=0007 -p NoNewPrivileges=yes -p Restart=on-failure -p ProtectSystem=strict -p PrivateTmp=yes --setenv=TMPDIR=/var/lib/hibiki-ci -p 'ReadWritePaths=/var/lib/hibiki-ci /run/hibiki-link' "$base/env/bin/python" -B -m ci.link_service "$(id -u hibiki-link)"
 wait_socket(){
   for n in {1..60}; do
-    if sudo -u hibiki-link test -w /run/hibiki-link/content.sock; then return 0; fi
+    if sudo -u hibiki-link env SSH_ORIGINAL_COMMAND=hibiki-content-v1 /usr/bin/python3 -I -B "$base/ops/content_relay.py" <<<'{"op":"status"}' | grep -q '"ok":'; then return 0; fi
     sleep 1
   done
   sudo journalctl -u hibiki-ci --no-pager -n 30
