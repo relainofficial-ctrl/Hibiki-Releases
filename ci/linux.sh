@@ -61,10 +61,10 @@ with socket.socket(socket.AF_UNIX) as s:
 PY
 eval "$(ssh-agent -s)"
 ssh-add "$d/access" "$d/approve"
-PYTHONPATH=. python ci/transport.py "$d"
+PYTHONPATH=. "$RUNNER_TEMP/hb-venv/bin/python" ci/transport.py "$d"
 sudo systemctl restart hibiki-ci
 wait_socket
-PYTHONPATH=. python ci/transport.py "$d" after
+PYTHONPATH=. "$RUNNER_TEMP/hb-venv/bin/python" ci/transport.py "$d" after
 sudo systemctl stop hibiki-ci hibiki-ci-sshd
 ssh-agent -k
 
