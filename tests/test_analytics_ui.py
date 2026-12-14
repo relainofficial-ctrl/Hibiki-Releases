@@ -22,8 +22,7 @@ class Interface(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(asyncio.get_running_loop().shutdown_default_executor)
         path=Path(tmp.name)
         self.bot=await self.enterAsyncContext(Bot(Config("dummy",12,"Test",path,path)))
-        with patch.object(self.bot.tree,"sync",AsyncMock(return_value=[])):
-            await self.bot.setup_hook()
+        await self.bot.load_modules()
         self.i=NS(client=self.bot,guild_id=12,user=NS(id=44,display_name="テスト"),
             permissions=discord.Permissions.all(),response=AsyncMock(),edit_original_response=AsyncMock())
         self.i.guild=GuildStub(id=12,owner_id=self.i.user.id,get_member=lambda _:None)
@@ -31,7 +30,7 @@ class Interface(unittest.IsolatedAsyncioTestCase):
         self.s=self.bot.get_cog("AnalyticsSystem").store
 
     async def invoke(self,name):
-        cmd=self.bot.tree.get_command(name,guild=self.bot.target)
+        cmd=self.bot.actions[name]
         await cmd.callback(cmd.binding,self.i)
         return self.i.edit_original_response.await_args.kwargs
 
@@ -67,7 +66,7 @@ class Interface(unittest.IsolatedAsyncioTestCase):
         self.validate(view)
         self.i.guild.owner_id = 99999
         self.assertFalse(await view.interaction_check(self.i))
-        cmd=self.bot.tree.get_command("analytics",guild=self.bot.target)
+        cmd=self.bot.actions["analytics"]
         self.assertFalse(await cmd._check_can_run(self.i))
         self.i.guild.owner_id = self.i.user.id
         self.i.user.id=84
@@ -91,8 +90,8 @@ class Interface(unittest.IsolatedAsyncioTestCase):
         self.validate(view)
         select=view.children[0]
         self.assertFalse(any(x.value=="admin" for x in select.options))
-        select._values=["settings"]
-        await select.callback(self.i)
+        self.assertNotIn("settings",{o.value for o in select.options})
+        await next(b for b in view.children if getattr(b,"label",None)=="個人設定").callback(self.i)
         screen=self.i.edit_original_response.await_args.kwargs
         self.assertEqual(screen["embed"].title,"個人設定")
         self.validate(screen["view"])

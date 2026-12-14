@@ -65,7 +65,7 @@ class AnalyticsSystem(commands.Cog):
         if custom.startswith("panel.") and custom.split(".")[1].isdigit() and time.time()>=int(custom.split(".")[1]):
             from bot.access import private
             if not interaction.response.is_done():
-                await private(interaction,"操作期限が切れました。常設パネルのボタンかコマンドから開き直してください。")
+                await private(interaction,"操作期限が切れました。常設パネルか /menu から開き直してください。")
 
     @commands.Cog.listener()
     async def on_voice_state_update(self,member,before,after):

@@ -68,7 +68,7 @@ def open_month(c,g,start,number,now):
     if s.enabled:
         register(c,g,s,cfg)
         if now<end:
-            notify(c,g,key,"start",f"S{number:02} {name} が始まりました。 /season")
+            notify(c,g,key,"start",f"S{number:02} {name} が始まりました。ランキングからシーズンを確認できます。")
 
 
 def recover(c,g,now):

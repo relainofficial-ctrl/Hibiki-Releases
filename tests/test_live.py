@@ -119,7 +119,8 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(b.moderation_verified)
             commands=b.tree.get_commands(guild=b.target)
             self.assertEqual({c.name for c in commands},EXPECTED)
-            for cmd in commands:
+            self.assertEqual(len(b.actions),21)
+            for cmd in b.actions.values():
                 with self.subTest(name=cmd.name):
                     user=Obj(id=42,display_name="日本語テスト長い名前"*4,bot=False)
                     i=Obj(user=user,guild_id=12,client=b,response=AsyncMock(),permissions=discord.Permissions.all(),

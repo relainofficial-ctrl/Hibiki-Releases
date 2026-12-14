@@ -304,7 +304,14 @@ class Permanent(IsolatedAsyncioTestCase):
         await next(b for b in settings.children if getattr(b,"label",None)=="全機能").callback(self.i)
         view=self.i.edit_original_response.await_args.kwargs["view"]
         menu=view.children[0]
+        from bot.panels import MAIN, NAMES
         names={"admin","analytics","status","help","menu"}
+        self.assertFalse(set(MAIN) & {o.value for o in menu.options})
+        for name in MAIN:
+            await next(b for b in view.children if getattr(b,"label",None)==NAMES[name]).callback(self.i)
+            self.assertEqual(self.i.edit_original_response.await_args.kwargs["view"].owner,44)
+            if name!="mypage":
+                names.add(name)
         for opt in menu.options:
             menu._values=[opt.value]
             self.i.edit_original_response.reset_mock()
@@ -313,7 +320,7 @@ class Permanent(IsolatedAsyncioTestCase):
             self.assertEqual(panel.owner,44)
             self.assertLessEqual(len(panel.to_components()),5)
             names.add(opt.value)
-        self.assertEqual(names,{c.name for c in self.bot.tree.get_commands(guild=self.bot.target)})
+        self.assertEqual(names,set(self.bot.actions))
         self.assertEqual(len(names),21)
 
     async def test_home_routes(self):

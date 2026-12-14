@@ -22,7 +22,7 @@ ADMIN={k:v for group in ADMIN_GROUPS.values() for k,v in group.items()}
 async def available(bot):
     store=bot.get_cog("AnalyticsSystem").store
     enabled=await store.read_snapshot(lambda c:flags(c,store.guild))
-    commands={c.name:c for c in bot.tree.get_commands(guild=bot.target) if enabled.get(c.name,True)}
+    commands={c.name:c for c in bot.actions.values() if enabled.get(c.name,True)}
     if "profile" in commands:
         commands["mypage"]=commands["profile"]
     return commands
@@ -37,22 +37,20 @@ async def menu(i,help_mode=False):
     lines=[]
     options={}
     for title,group in GROUPS.items():
-        names=[n for n in group if n in commands]
+        names=[n for n in group if n in commands and n not in MAIN]
         if not names:
             continue
         for n in names:
             options[n]=NAMES.get(n,"接続診断")
-        if help_mode and compact:
-            lines.append(" ".join(f"`/{n}`" for n in names))
     if help_mode:
         if not compact:
-            lines.extend(["常設パネルから選択し、詳細は「機能一覧」へ。",
+            lines.extend(["常設パネルから選択。詳細は「個人設定」→「全機能」へ。",
                           "ホームで最初の画面へ。戻るで前の画面へ。",
                           "ヘルプの表示形式は個人設定から変更できます。"])
         lines.append("`/menu` メニュー　`/help` 案内　`/ping` 接続診断")
         allowed=await grants(i)
         if allowed:
-            lines.append("管理　/admin"+("　/analytics" if "analytics" in allowed else "")+("　/status" if "system" in allowed else ""))
+            lines.append("管理　/admin")
     async def open_command(j,name):
         if name not in options:
             return await private(j,"メニューを開き直してください。")
@@ -64,7 +62,7 @@ async def menu(i,help_mode=False):
         from bot.panels import open_private
         await open_private(j,name,parent="menu")
     view=Controls(i.user.id)
-    view.select("機能一覧",options,open_command,0)
+    view.select("その他の機能",options,open_command,0)
     for n,key in enumerate(MAIN):
         if key not in commands:
             continue

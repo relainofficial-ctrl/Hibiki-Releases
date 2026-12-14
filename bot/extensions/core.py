@@ -28,6 +28,10 @@ async def status(bot, title="稼働状態"):
                          ("Discord API・Gateway", "接続中" if bot.is_ready() else "接続待ち")):
         if title!="管理パネル" or label!="バージョン":
             embed.add_field(name=label, value=value)
+    if title!="管理パネル":
+        from bot.registry import PANEL_ONLY
+        count=len(bot.tree.get_commands(guild=bot.target))
+        embed.add_field(name="操作入口",value=f"コマンド {count}件 ・ パネル専用 {len(PANEL_ONLY)}件")
     fields={}
     app=bot.get_cog("AnalyticsSystem")
     if app and db=="正常":
@@ -188,7 +192,7 @@ async def preferences(bot,compact,user,category=None):
             "profile":scope(p["public"]),
             "growth":"自動転生 "+("ON" if auto else "OFF"),
             "season":"公開参加 "+("OFF" if not season["participating"] else "ON" if public else "ON（統計非公開）"),
-            "display":LIST_MODES[p["list_mode"]]+" ・ ヘルプ "+("コマンド名のみ" if compact else "説明付き")}
+            "display":LIST_MODES[p["list_mode"]]+" ・ ヘルプ "+("簡潔" if compact else "説明付き")}
     e=card(bot,"個人設定",None)
     for key,title in CATEGORIES.items():
         if not category or category==key:
@@ -247,7 +251,7 @@ class Settings(Panel):
 
     @discord.ui.select(placeholder="ヘルプの表示形式を選択", options=[
         discord.SelectOption(label="説明付き", value="full"),
-        discord.SelectOption(label="コマンド名のみ", value="compact"),
+        discord.SelectOption(label="簡潔", value="compact"),
     ])
     async def choose(self, interaction, select):
         await interaction.response.defer()
@@ -333,7 +337,7 @@ class Core(commands.Cog):
         from .navigation import menu
         await menu(interaction)
 
-    @app_commands.command(name="help", description="利用できるコマンドを表示")
+    @app_commands.command(name="help", description="パネルの使い方を表示")
     async def help_list(self, interaction: discord.Interaction):
         from .navigation import menu
         await menu(interaction,True)

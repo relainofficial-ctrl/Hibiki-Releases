@@ -225,6 +225,6 @@ async def preferences(i):
     for key,name in (("participating","公開参加"),("start_notice","開始DM"),("end_notice","終了DM"),("reward_notice","報酬DM")):
         view.button(name+(" ON" if p[key] else " OFF"),switch(key))
     text = ("統計公開と公開参加ONの両方が必要です。通貨は通貨公開も必要です。\n"
-            "入賞条件は /season に表示され、順位確定時の設定で判定します。非公開でも到達報酬は受け取れます。\n"
+            "入賞条件は「シーズン」に表示され、順位確定時の設定で判定します。非公開でも到達報酬は受け取れます。\n"
             "参加OFFで過去の表示も隠れます。確定順位・配布済み報酬は維持されます。")
     await i.edit_original_response(embed=card(i.client,"ランキング参加・シーズン通知",text),view=view)

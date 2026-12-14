@@ -28,7 +28,7 @@ async def smoke(config):
     # Called only with a disposable database clone and no network login.
     async with Bot(config) as bot:
         await bot.load_modules()
-        from .live import command_set
+        from .registry import command_set
         if not command_set(bot.tree.get_commands(guild=bot.target)):
             raise RuntimeError("commands")
 

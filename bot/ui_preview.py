@@ -163,7 +163,7 @@ async def main():
                     del i.guild
                 proof(key,i.edit_original_response.await_args.kwargs)
             for cmd in ("help","ping"):
-                action=bot.tree.get_command(cmd,guild=bot.target)
+                action=bot.actions[cmd]
                 await action.callback(action.binding,i)
                 proof(cmd,(i.response.send_message if cmd=="ping" else i.edit_original_response).await_args.kwargs)
             from bot.extensions.core import Settings,preferences,CATEGORIES

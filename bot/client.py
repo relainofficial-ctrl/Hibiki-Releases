@@ -8,6 +8,7 @@ from discord.ext import commands
 from . import VERSION
 from .access import Tree
 from .db import Database
+from .registry import bind_actions, synchronize
 
 EXTENSIONS = ("bot.extensions.core", "bot.moderation.service", "bot.activity.service",
               "bot.growth.service", "bot.economy.service", "bot.missions.service", "bot.shop.service",
@@ -30,11 +31,11 @@ class Bot(commands.Bot):
         await self.db.initialize(self.target.id)
         for extension in EXTENSIONS:
             await self.load_extension(extension)
+        self.actions = bind_actions(self)
 
     async def setup_hook(self):
         await self.load_modules()
-        registered = await self.tree.sync(guild=self.target)
-        logging.info("コマンド登録 %d件", len(registered))
+        await synchronize(self)
 
     async def on_ready(self):
         logging.info("接続完了 %s", VERSION)

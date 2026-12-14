@@ -91,7 +91,7 @@ class MissionCog(commands.Cog, name="Missions"):
                   AND d.member=mission_preferences.member AND d.day=?) RETURNING member,destination""",
                 (day, g, day, day)).fetchall()
         for member, dest in await self.store.tx(pending):
-            await self.send(int(member), dest, "本日のデイリー報酬を /daily で受け取れます。")
+            await self.send(int(member), dest, "本日のデイリー報酬を「ミッション」で受け取れます。")
 
     async def after(self, user, award, hits):
         if award and award.count:
@@ -105,7 +105,7 @@ class MissionCog(commands.Cog, name="Missions"):
                 lines.append("達成　" + "・".join(dict.fromkeys(NAMES[k] for k, _ in hits))
                              + f"（{len(hits)}件）")
             if prefs["available"]:
-                lines.append("/mission で報酬を受け取れます。")
+                lines.append("「ミッション」で報酬を受け取れます。")
             if lines:
                 await self.send(user, prefs["destination"], "\n".join(lines))
 

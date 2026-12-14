@@ -15,12 +15,11 @@ from bot.client import Bot
 from bot.config import Config, ConfigError
 from bot.db import Database
 from bot.logs import configure
+from bot.registry import SLASH as EXPECTED, synchronize
 from ops.common import lock
 
 ROOT = Path(__file__).resolve().parents[1]
 MINIMUM = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history")
-EXPECTED = frozenset("help menu ping status settings admin stats level prestige wallet daily mission shop "
-                     "inventory collection profile achievement title season rank analytics".split())
 
 
 def snowflake(value):
@@ -82,11 +81,6 @@ def check_flags(flags):
             raise ConfigError("Developer PortalでServer MembersとMessage Contentの両Intentを確認してください。")
 
 
-def command_set(commands):
-    items=list(commands)
-    return len(items)==len(EXPECTED) and {c.name for c in items}==EXPECTED
-
-
 class LiveBot(Bot):
     def __init__(self,config,expected_app):
         super().__init__(config)
@@ -109,18 +103,10 @@ class LiveBot(Bot):
             logging.info("監査ログの実機検査には追加権限が必要です。")
         if not me.guild_permissions.manage_roles:
             logging.info("装飾ロール同期には追加権限が必要です。")
-        existing=await self.tree.fetch_commands(guild=self.target)
-        if any(c.name not in EXPECTED or c.type!=discord.AppCommandType.chat_input for c in existing):
-            raise ConfigError("同じアプリに検証対象外のコマンドがあるため同期を中止しました。")
         await self.load_modules()
         if not self.get_cog("Moderation").store.config["test"]:
             raise ConfigError("テストモードの確認に失敗しました。")
-        if not command_set(self.tree.get_commands(guild=self.target)):
-            raise ConfigError("ローカルコマンドの構成が一致しません。")
-        result=await self.tree.sync(guild=self.target)
-        if not command_set(result) or not command_set(await self.tree.fetch_commands(guild=self.target)):
-            raise ConfigError("Discord側のコマンド照合に失敗しました。")
-        logging.info("対象ギルドの21コマンドを同期・再照合しました。")
+        await synchronize(self)
 
     async def on_ready(self):
         if not self.get_guild(self.target.id):

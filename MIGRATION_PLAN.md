@@ -31,7 +31,7 @@ sudo -u discordupdate .venv/bin/python -B -c 'from ops.common import Layout; fro
 sudo -u discordupdate .venv/bin/python -B -c 'from ops.common import Layout; l=Layout(); l.point(l.live,l.stores/"import-beta7")'
 ```
 
-5. Windows停止、旧トークン無効化、対象サーバー、移行検証、検知のみ、更新OFF、切替承認の全項目を確認します。管理者が sudoedit /etc/discord-bot/bot.env で認証情報を設定し、root所有0600を確認します。空の許可ファイルを sudo install -m 0600 /dev/null /etc/discord-bot/cutover-approved で作成してから配備ガイドの起動操作を行います。21コマンド、永続ボタン、投稿ID、役割、ログ、バックアップ、復元試験を照合します。パネルは新規作成しません。
+5. Windows停止、旧トークン無効化、対象サーバー、移行検証、検知のみ、更新OFF、切替承認の全項目を確認します。管理者が sudoedit /etc/discord-bot/bot.env で認証情報を設定し、root所有0600を確認します。空の許可ファイルを sudo install -m 0600 /dev/null /etc/discord-bot/cutover-approved で作成してから配備ガイドの起動操作を行います。4コマンドと17のパネル専用機能、永続ボタン、投稿ID、役割、ログ、バックアップ、復元試験を照合します。パネルは新規作成しません。
 
 ## 障害時
 
