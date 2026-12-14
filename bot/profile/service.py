@@ -43,9 +43,9 @@ class ProfileCog(commands.Cog,name="Profiles"):
             p = await self.store.preferences(m)
             lines = []
             if awards and p["notify"]:
-                lines.append(f"実績 {len(awards)} 件を達成しました。 /achievement")
+                lines.append(f"実績 {len(awards)} 件を達成しました。マイページの「実績」で確認できます。")
             if titles and p["notify_title"]:
-                lines.append(f"称号 {len(titles)} 件を獲得しました。 /title")
+                lines.append(f"称号 {len(titles)} 件を獲得しました。マイページの「称号」で確認できます。")
             if not lines:
                 continue
             guild = self.bot.get_guild(self.bot.target.id)

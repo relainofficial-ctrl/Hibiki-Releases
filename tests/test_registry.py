@@ -68,3 +68,11 @@ class Registration(unittest.IsolatedAsyncioTestCase):
             await synchronize(self.bot)
         self.fetch.assert_not_awaited()
         self.sync.assert_not_awaited()
+
+    def test_no_retired_command_prompts(self):
+        import re
+        pattern = re.compile(r"/(?:" + "|".join(PANEL_ONLY) + r")(?![a-zA-Z0-9_./-])")
+        for module in (Path(__file__).resolve().parents[1] / "bot").rglob("*.py"):
+            for line in module.read_text(encoding="utf8").splitlines():
+                if re.search(r"[ぁ-龯]", line):
+                    self.assertIsNone(pattern.search(line), module.name)
