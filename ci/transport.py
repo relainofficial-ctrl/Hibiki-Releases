@@ -3,11 +3,11 @@ import sys,subprocess,json
 from pathlib import Path
 from bot.exchange import NS,raw,proposal,signing_bytes
 d=Path(sys.argv[1])
-def send(obj,cmd=NS,key="access"):
+def send(obj,cmd=NS,key="access",known="known"):
     result=subprocess.run(["ssh","-T","-F","none","-a","-oHostKeyAlias=hibiki-pinned","-oStrictHostKeyChecking=yes",
-        "-oUserKnownHostsFile="+str(d/"known"),"-oIdentitiesOnly=yes","-oBatchMode=yes","-i",str(d/(key+".pub")),
+        "-oUserKnownHostsFile="+str(d/known),"-oIdentitiesOnly=yes","-oBatchMode=yes","-i",str(d/(key+".pub")),
         "-p","23492","hibiki-link@127.0.0.1",cmd],input=raw(obj),capture_output=True,timeout=25)
-    if cmd!=NS or key!="access":
+    if cmd!=NS or key!="access" or known!="known":
         assert result.returncode!=0 and not result.stdout
         return
     assert result.returncode==0,result.stderr[:200]
@@ -21,6 +21,8 @@ if len(sys.argv)>2:
     sys.exit()
 assert r["revision"]==1
 send(query,"not-a-permitted-operation")
+(d/"untrusted").write_text("hibiki-pinned "+(d/"wrong.pub").read_text())
+send(query,known="untrusted")
 send(query,key="wrong")
 send(query,key="approve")
 assert "error" in send({"op":"shell"})
@@ -36,8 +38,10 @@ b["items"][0]["price"]=1351
 assert "error" in send(req)
 b["items"][0]["price"]=1350
 # Discard first acknowledgement, then retry exactly once.
-send(req)
-assert send(req)["ok"]["state"]=="already"
+first=send(req)
+again=send(req)
+assert again.get("ok",{}).get("state")=="already",(first,again)
+assert first.get("ok",{}).get("state")=="applied",first
 assert len(send(query)["ok"]["history"])==2
 print("PASS OpenSSH pinned host / agent / forced command / UID / three key scopes / tamper / lost reply")
 

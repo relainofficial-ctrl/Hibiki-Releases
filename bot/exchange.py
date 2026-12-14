@@ -55,6 +55,8 @@ def delta(a,b):
 def atomic(path,data):
     with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
         tmp=Path(f.name)
+        if os.name=="posix" and (path.parent.name=="publication" or path.parent.parent.name=="publication"):
+            os.fchmod(f.fileno(),0o640)
         f.write(data);f.flush();os.fsync(f.fileno())
     try:os.replace(tmp,path)
     finally:tmp.unlink(missing_ok=True)

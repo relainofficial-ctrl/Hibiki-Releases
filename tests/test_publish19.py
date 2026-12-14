@@ -134,6 +134,8 @@ class Publish(unittest.TestCase):
         req=self.request()
         for _ in range(2):self.assertEqual(self.server.handle(req)["state"],"pending")
         self.assertEqual(self.current(),BASE)
+        if os.name=="posix":
+            self.assertEqual(self.server.pending.stat().st_mode&0o777,0o640)
         probe="""import os
 os.environ["HIBIKI_LINK_UID"]="1234"
 from bot.publisher import Publisher
