@@ -61,4 +61,6 @@ jobs:
       - name: Isolated local SSH and systemd
         env:
           HIBIKI_ENV: ${{ runner.environment }}
-        run: bash ci/linux.sh
+        run: |
+          bash ci/guard.sh
+          bash ci/linux.sh
