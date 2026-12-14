@@ -14,15 +14,19 @@ def inventory(path):
     with database(path) as c:
         names=[r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
         counts={t:c.execute('SELECT count(*) FROM "' + t.replace('"','""') + '"').fetchone()[0] for t in names}
-        check(c.execute("SELECT max(version) FROM schema_migrations").fetchone()[0] in (11,12),"schema")
+        check(c.execute("SELECT max(version) FROM schema_migrations").fetchone()[0] in (11,12,13),"schema")
         return counts
 
 
 def compare(original,copy):
     expected,actual=inventory(original),inventory(copy)
-    upgrade=expected["schema_migrations"]==11 and actual["schema_migrations"]==12
+    upgrade=expected["schema_migrations"] < actual["schema_migrations"]
     if upgrade:
-        expected.update(schema_migrations=12,hibiki_roles=0,hibiki_role_history=0)
+        if expected["schema_migrations"]==11:
+            expected.update(hibiki_roles=0,hibiki_role_history=0)
+        expected["schema_migrations"]=actual["schema_migrations"]
+        if actual["schema_migrations"]==13:
+            expected.update(content_history=0)
     check(expected==actual,"row-counts")
     with database(copy) as c:
         c.execute("ATTACH DATABASE ? AS src",(original.as_uri()+"?mode=ro",))

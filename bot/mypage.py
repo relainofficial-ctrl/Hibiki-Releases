@@ -27,15 +27,15 @@ async def show(i):
         lines.append(f"**Lv.{data['level']}**　{gauge(round(data['ratio']*100),100)}　{data['remaining']}")
     lines.extend(f"{name}　**{value}**" for name,value in data["summary"])
     if "stats" in enabled:
-        activity=f"有効投稿 **{messages:,}件**　VC **{seconds//3600:,}時間{seconds//60%60}分**"
+        activity=f"有効投稿 **{messages:,}件**　VC **{seconds//3600:,}時間{seconds//60%60:02}分**"
         lines.append(activity)
     view=Controls(i.user.id)
-    for n,key in enumerate(("edit","profile","level","stats","wallet","prestige","achievement","title")):
+    for n,key in enumerate(("level","prestige","stats","wallet","achievement","title","profile","edit")):
         if key!="edit" and key not in enabled:
             continue
         async def visit(j,k=key):
             await open_private(j,k,origin=i.origin,parent="mypage")
-        view.button({"edit":"プロフィール編集","profile":"カードを見る"}.get(key,NAMES.get(key)),visit,n//3,primary=n==0)
+        view.button({"edit":"カード編集","profile":"カード"}.get(key,NAMES.get(key)),visit,n//3,primary=key=="profile")
     fallback=card(i.client,i.user.display_name,"\n".join(lines))
     extra=[f"{k}　**{v}**" for k,v in data["summary"] if k=="今季 / 累計順位"]
     e=card(i.client,None,"\n".join(filter(None,[activity,*extra])) or None)

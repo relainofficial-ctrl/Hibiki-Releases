@@ -16,7 +16,7 @@ from bot.panels import Spec,render,open_private,NAMES
 from bot.studio import NAVY,CARD,DIM,WHITE,MINT,ACCENT,text,banner
 from bot.activity.model import JST
 
-OUT=Path("docs/ui-beta6")
+OUT=Path("docs/ui-renewal")
 
 
 SAMPLE_NAMES={44:"星野 凪",45:"日向 蒼",46:"Mio",47:"楓",48:"水野 蓮"}
@@ -136,6 +136,8 @@ async def main():
             i=NS(client=bot,guild_id=12,user=user,permissions=discord.Permissions.all(),
                  response=AsyncMock(),edit_original_response=AsyncMock())
             i.response.is_done=lambda:False
+            guild=NS(id=12,owner_id=44,get_member=lambda ident:NS(display_name=SAMPLE_NAMES.get(ident,"サンプル")))
+            i.guild=guild
             await bot.get_cog("Currency").bank.grant(44,4820,"test","sample")
             await bot.get_cog("ActivityStats").ledger.visibility(44,True)
             s=bot.get_cog("Panels").records
@@ -156,11 +158,7 @@ async def main():
             e,v,_=await render(bot,Spec.new("all"))
             proof("main",dict(embed=e,view=v),banner())
             for key in [*NAMES,"edit"]:
-                if key=="rank":
-                    i.guild=NS(get_member=lambda ident:NS(display_name=SAMPLE_NAMES[ident]))
                 await open_private(i,key)
-                if key=="rank":
-                    del i.guild
                 proof(key,i.edit_original_response.await_args.kwargs)
             for cmd in ("help","ping"):
                 action=bot.actions[cmd]

@@ -103,6 +103,12 @@ class Panel(discord.ui.View):
             else:
                 for row in rows:
                     row["components"].sort(key=lambda b:order.get(b.get("label"),0))
+        from bot.content import UI
+        for row in rows:
+            for component in row["components"]:
+                for attr in ("label","placeholder"):
+                    if attr in component:
+                        component[attr]=UI["controls"].get(component[attr],component[attr])
         return rows
 
     async def interaction_check(self, interaction):

@@ -228,12 +228,12 @@ class CurrencyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.bank.balance(1), 99)
 
     async def test_prestige_keeps_balance(self):
-        self.event(amount=4000)
+        self.event(amount=4320)
         await self.bank.process()
         await self.xp.process()
         await self.xp.change(1, 1, manual=True)
         self.assertEqual((await self.xp.profile(1, T))[0].prestige, 1)
-        self.assertEqual(await self.bank.balance(1), 12000)
+        self.assertEqual(await self.bank.balance(1), 12960)
 
     async def test_rank_privacy_and_ties(self):
         for uid, count in enumerate((3, 3, 1, 200, 300), 1):

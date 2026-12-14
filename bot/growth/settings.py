@@ -2,7 +2,7 @@ import discord
 
 from bot.access import Panel, authorize, failure, private
 from bot.extensions.core import card
-from .model import number
+from .model import number, CURVES, CURRENT, UNIT
 from .simulate import simulate
 from .views import cog
 
@@ -51,7 +51,7 @@ def rates(enabled, message, voice):
     estimate = f"{days}日" if days else "到達不可"
     return (f"育成 **{'ON' if enabled else 'OFF'}**　・　投稿 {message:,} XP　・　VC {voice:,} XP / 分\n"
             f"標準活動 30件＋120分　{daily:,} XP / 日\n"
-            f"有効時の初回転生目安　{estimate}（60,000 XP）")
+            f"有効時の初回転生目安　{estimate}（{CURVES[CURRENT][-1]//UNIT:,} XP）")
 
 
 async def dashboard(i, *, deferred=False):

@@ -1,3 +1,4 @@
+from bot.content import DATA, UI
 import re
 from dataclasses import dataclass
 
@@ -5,24 +6,17 @@ from bot.missions.model import bounds, GRACE
 from bot.shop.model import require
 
 STATES = {"open":"開催中","closing":"集計中・暫定","final":"確定済み"}
-PALETTE = ["#82C7FF","#F6AACC","#95DDC1","#FFB19B","#A6D58C","#9CBBFF",
-           "#6FDFDA","#FFC887","#E5B884","#D8A3ED","#DCA18D","#9ACFEB"]
-NAMES = ["初光","薄氷","芽吹き","花霞","若葉","雨音","星河","夕凪","月影","紫苑","紅葉","雪明り"]
+PALETTE = DATA["palette"]
+NAMES = DATA["months"]
 TYPES = {"collection":"記念品","theme":"テーマ","background":"背景","frame":"フレーム"}
-METRICS = {"xp_month":"シーズンXP","xp":"累計XP","prestige":"転生回数","season":"シーズン獲得通貨",
-           "earned":"累計獲得通貨","balance":"所持通貨","messages_month":"シーズン有効投稿","messages":"累計有効投稿",
-           "vc_month":"シーズン有効VC","vc":"累計有効VC","days":"シーズン有効活動日数",
-           "collection":"全体収集率","available":"現在入手可能な品の収集率","limited":"シーズン限定収集率",
-           "achievements":"実績達成数","completion":"実績達成率"}
+METRICS = DATA["ranking"]
 COINS = {"season","earned","balance"}
 MONTHLY = {"xp_month","messages_month","vc_month","days","season","limited"}
 
 
 def defaults():
-    return dict(enabled=True,name="",color="",days=7,minimum=5000,
-                goals=[5000,15000,30000,45000,60000,90000],
-                items=["collection","theme","background","frame","title","collection"],
-                top="collection",prices=[8000,10000,12000])
+    from copy import deepcopy
+    return deepcopy(DATA["season"])
 
 
 def validate(cfg):

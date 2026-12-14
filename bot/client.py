@@ -29,6 +29,16 @@ class Bot(commands.Bot):
 
     async def load_modules(self):
         await self.db.initialize(self.target.id)
+        import asyncio
+        if os.getenv("HIBIKI_LINK_UID") or (self.db.path.parent/"publication").is_dir():
+            from pathlib import Path
+            from .publisher import Publisher
+            self.publisher=Publisher(self.db,self.target.id,Path("/etc/discord-bot/content_signers"))
+            self.publisher.ready=self.is_ready
+            await asyncio.to_thread(self.publisher.boot)
+        else:
+            from .manager import activate
+            await asyncio.to_thread(self.db._transaction, activate, str(self.target.id))
         for extension in EXTENSIONS:
             await self.load_extension(extension)
         self.actions = bind_actions(self)
@@ -36,6 +46,18 @@ class Bot(commands.Bot):
     async def setup_hook(self):
         await self.load_modules()
         await synchronize(self)
+        if hasattr(self,"publisher") and os.getenv("HIBIKI_LINK_UID"):
+            from pathlib import Path
+            uid=int(os.environ["HIBIKI_LINK_UID"])
+            if uid<=0 or uid==os.getuid():raise ValueError("invalid bridge uid")
+            await self.publisher.listen(uid,Path("/run/hibiki-link/content.sock"))
+
+    async def close(self):
+        server=getattr(getattr(self,"publisher",None),"server",None)
+        if server:
+            server.close()
+            await server.wait_closed()
+        await super().close()
 
     async def on_ready(self):
         logging.info("接続完了 %s", VERSION)

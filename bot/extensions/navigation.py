@@ -44,9 +44,7 @@ async def menu(i,help_mode=False):
             options[n]=NAMES.get(n,"接続診断")
     if help_mode:
         if not compact:
-            lines.extend(["常設パネルから選択。詳細は「個人設定」→「全機能」へ。",
-                          "ホームで最初の画面へ。戻るで前の画面へ。",
-                          "ヘルプの表示形式は個人設定から変更できます。"])
+            lines.append("詳細は「その他の機能」、表示形式は「個人設定」へ。")
         lines.append("`/menu` メニュー　`/help` 案内　`/ping` 接続診断")
         allowed=await grants(i)
         if allowed:

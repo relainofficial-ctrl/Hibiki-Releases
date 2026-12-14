@@ -1,4 +1,5 @@
 from collections import Counter
+from functools import lru_cache
 from dataclasses import dataclass
 
 from bot.economy.store import config as currency
@@ -96,7 +97,9 @@ def format_score(metric,value,denom,unit):
         return number(value)+" "+unit
     if metric in ("xp","xp_month"):
         return xp_text(value)+" XP"
-    if metric in ("collection","available","limited","completion"):
+    if metric=="completion":
+        return f"{value:,}件・{100*value/max(1,denom):.1f}%"
+    if metric in ("collection","available","limited"):
         return f"{100*value/max(1,denom):.2f}%"
     if metric in ("vc","vc_month"):
         return f"{value//3600:,}時間{value//60%60:02}分{value%60:02}秒"
@@ -111,19 +114,98 @@ class Result:
     gap: str|None
     pages: int
     page: int
+    own: str|None = None
+
+
+# SQL text only. Never retain a member's scores or visibility across interactions.
+
+SOURCES = {"xp":("xp_scores","units"), "xp_month":("xp_scores","units"),
+           "prestige":("xp_players","prestige"), "earned":("wallets","earned"),
+           "balance":("wallets","balance"), "season":("coin_seasons","earned")}
+
+
+@lru_cache(maxsize=32)
+def source(metric, final):
+    table,field = ("season_snapshot","score") if final else SOURCES[metric]
+    period = " AND r.season=:period" if final or table in ("xp_scores","coin_seasons") else ""
+    if final:
+        period += " AND r.metric=:metric"
+    coin = """ AND EXISTS (SELECT 1 FROM coin_preferences p
+        WHERE p.guild=r.guild AND p.member=r.member AND p.public=1)""" if metric in COINS else ""
+    return field, f""" FROM {table} r
+        WHERE r.guild=:guild {period} AND r.{field}!='0'
+        AND EXISTS (SELECT 1 FROM users u WHERE u.guild_id=r.guild AND u.user_id=r.member AND u.stats_public=1)
+        AND NOT EXISTS (SELECT 1 FROM season_preferences s
+                        WHERE s.guild=r.guild AND s.member=r.member AND s.participating=0){coin}"""
+
+
+def sql_board(c,g,s,metric,m,page):
+    final=s.state=="final"
+    col,sql=source(metric,final)
+    params=dict(guild=g,period="" if metric=="xp" and not final else s.key,metric=metric,me=m)
+    def one(q):
+        return c.execute(q,params).fetchone()
+    total=one("SELECT count(*)"+sql)[0]
+    pages=max(1,(total+9)//10)
+    page=min(max(0,page),pages-1)
+    start=page*10
+    stop=min(total,start+10)
+    reverse=total-stop<start
+    params.update(offset=total-stop if reverse else start,size=stop-start)
+    fields=f"r.member,r.{col},"+("r.denominator,r.place" if final else "1,0")
+    order="r.place,r.member" if final else f"length(r.{col}) DESC,r.{col} DESC,r.member"
+    if reverse:
+        order="r.place DESC,r.member DESC" if final else f"length(r.{col}),r.{col},r.member DESC"
+    rows=c.execute("SELECT "+fields+sql+" ORDER BY "+order+" LIMIT :size OFFSET :offset",params).fetchall()
+    if reverse:
+        rows.reverse()
+    own=one("SELECT "+fields+sql+" AND r.member=:me")
+    unit=currency(c,g).unit
+    def fmt(v,d):
+        return format_score(metric,int(v),d,unit)
+    def greater(value):
+        params["v"]=value
+        return sql+f" AND (length(r.{col}),r.{col})>(length(:v),:v)"
+    def place(value):
+        return 1+one("SELECT count(*)"+greater(value))[0]
+    mine=previous=gap=score=None
+    if own:
+        _,v,d,pos=own
+        score=fmt(v,d)
+        mine=pos if final else place(v)
+        if mine>1:
+            row=one(f"SELECT r.{col}"+greater(v)+f" ORDER BY length(r.{col}),r.{col} LIMIT 1")
+            if row:
+                gap=fmt(int(row[0])-int(v),d)
+        params["prior"]=s.key
+        old=one("""SELECT place FROM season_snapshot WHERE guild=:guild AND member=:me AND metric=:metric
+                 AND season=(SELECT max(season) FROM season_final WHERE guild=:guild AND season<:prior)""")
+        previous=old[0] if old else None
+    out=[]
+    for idx,(uid,v,d,pos) in enumerate(rows):
+        if not final:
+            if idx==0:
+                pos=start+1
+                if page:
+                    # Only earlier ties can move the first result above the page boundary.
+                    params.update(first=uid,v=v)
+                    pos-=one("SELECT count(*)"+sql+
+                             f" AND length(r.{col})=length(:v) AND r.{col}=:v AND r.member<:first")[0]
+            else:
+                pos=out[-1][2] if rows[idx-1][1]==v else page*10+idx+1
+        out.append((uid,fmt(v,d),pos))
+    return Result(out,mine,previous,gap,pages,page,score)
 
 
 def board(c,g,s,metric,m,page,now):
+    if metric not in METRICS:
+        raise ValueError("unknown metric")
+    if s.state=="final" or metric in SOURCES:
+        return sql_board(c,g,s,metric,m,page)
     visible = visibility(c,g)
-    if s.state=="final":
-        rows = [(member,int(value),denom,pos) for member,value,denom,pos in c.execute(
-            """SELECT member,score,denominator,place FROM season_snapshot WHERE guild=? AND season=?
-               AND metric=? ORDER BY place,member""",(g,s.key,metric))
-            if member in visible and (metric not in COINS or visible[member])]
-    else:
-        data = scores(c,g,s,now,[metric])
-        values = public_scores(data,metric,visible)
-        rows = [(u,values[u],data[metric][1],p) for u,p in places(values).items()]
+    data = scores(c,g,s,now,[metric])
+    values = public_scores(data,metric,visible)
+    rows = [(u,values[u],data[metric][1],p) for u,p in places(values).items()]
     mine = previous = gap = None
     unit = currency(c,g).unit
     for index,(uid,v,d,pos) in enumerate(rows):
@@ -141,4 +223,4 @@ def board(c,g,s,metric,m,page,now):
     pages = max(1,(len(rows)+9)//10)
     page = min(pages-1,max(0,page))
     return Result([(uid,format_score(metric,v,d,unit),pos) for uid,v,d,pos in rows[page*10:page*10+10]],
-                  mine,previous,gap,pages,page)
+                  mine,previous,gap,pages,page,format_score(metric,values[m],data[metric][1],unit) if mine else None)

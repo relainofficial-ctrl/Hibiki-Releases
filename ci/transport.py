@@ -1,0 +1,43 @@
+"""Loopback client for the CI-only daemon."""
+import sys,subprocess,json
+from pathlib import Path
+from bot.exchange import NS,raw,proposal,signing_bytes
+d=Path(sys.argv[1])
+def send(obj,cmd=NS,key="access"):
+    result=subprocess.run(["ssh","-T","-F","none","-a","-oHostKeyAlias=hibiki-pinned","-oStrictHostKeyChecking=yes",
+        "-oUserKnownHostsFile="+str(d/"known"),"-oIdentitiesOnly=yes","-oBatchMode=yes","-i",str(d/(key+".pub")),
+        "-p","23492","hibiki-link@127.0.0.1",cmd],input=raw(obj),capture_output=True,timeout=25)
+    if cmd!=NS or key!="access":
+        assert result.returncode!=0 and not result.stdout
+        return
+    assert result.returncode==0,result.stderr[:200]
+    return json.loads(result.stdout)
+
+query=dict(op="read",revision=0)
+r=send(query)["ok"]
+if len(sys.argv)>2:
+    assert r["revision"]==2 and r["definition"]["items"][0]["price"]==1350
+    print("PASS systemd restart and persistence")
+    sys.exit()
+assert r["revision"]==1
+send(query,"not-a-permitted-operation")
+send(query,key="wrong")
+send(query,key="approve")
+assert "error" in send({"op":"shell"})
+assert "error" in send({"op":"sql"})
+a=r["definition"];b=json.loads(raw(a));b["revision"]=2;b["items"][0]["price"]=1350
+body=proposal("12",a,b,d)
+def sign(key):
+    return subprocess.run(["ssh-keygen","-Y","sign","-f",str(d/key),"-n",NS],input=signing_bytes(body),capture_output=True,check=True).stdout.decode()
+for key in ("release","access"):
+    assert "error" in send(dict(op="publish",signature=sign(key),body=body))
+req=dict(op="publish",signature=sign("approve.pub"),body=body)
+b["items"][0]["price"]=1351
+assert "error" in send(req)
+b["items"][0]["price"]=1350
+# Discard first acknowledgement, then retry exactly once.
+send(req)
+assert send(req)["ok"]["state"]=="already"
+assert len(send(query)["ok"]["history"])==2
+print("PASS OpenSSH pinned host / agent / forced command / UID / three key scopes / tamper / lost reply")
+

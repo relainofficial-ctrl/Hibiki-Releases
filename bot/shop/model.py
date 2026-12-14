@@ -1,3 +1,4 @@
+from bot.content import DATA, UI
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -9,12 +10,13 @@ RARITIES = ("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC")
 COLORS = (0xCBD5E4, 0x81DDB1, 0x88BBFF, 0xC6A4FF, 0xFFDA83, 0xFF94AD)
 RARITY_JA = ("コモン","アンコモン","レア","エピック","伝説","神話")
 VALUES = (20, 50, 150, 400, 1000, 3000)
-CATEGORIES = {"background": "背景", "frame": "フレーム", "theme": "テーマ", "role": "装飾ロール",
+CATEGORIES = {"outfit":"衣装", "background": "背景", "frame": "フレーム", "theme": "テーマ", "role": "装飾ロール",
               "collection": "コレクション", "prestige": "転生限定", "season": "シーズン限定"}
 SHOPS = {"regular": "常設", "daily": "日替わり", "limited": "期間限定", "none": "非売品"}
 RANKS = {"vc": "累計有効VC時間", "vc_month": "今月の有効VC時間",
          "messages": "累計有効投稿", "messages_month": "今月の有効投稿", "collection": "図鑑収集率"}
-ASSETS = Path(__file__).with_name("assets")
+BUNDLED = Path(__file__).with_name("assets")
+ASSETS = BUNDLED
 
 
 class ShopError(ValueError):
@@ -27,7 +29,8 @@ def require(condition, message):
 
 
 def settings():
-    return dict(enabled=True, message=100, voice=300, cap=3, weights=[6000, 2500, 1000, 400, 90, 10])
+    from copy import deepcopy
+    return deepcopy(DATA["drops"])
 
 
 def validate_config(cfg):
@@ -100,33 +103,18 @@ class Item:
                 and self.prestige == 0 and self.level == 1), "ドロップは条件なしの常設コレクションのみです。")
 
 
-def initial(now):
+def initial(now, data=DATA):
     dt = local(now)
     start = datetime(dt.year, dt.month, 1, tzinfo=JST)
     end = datetime(dt.year+int(dt.month == 12), dt.month%12+1, 1, tzinfo=JST)
-    palettes = ["薄明", "青磁", "日輪", "紫苑", "氷河", "紅霞"]
-    for key, prices, icon in (("background", [1000,1200,1500,1800,2000,8500], "▧"),
-                              ("frame", [2000,2400,2800,3400,4000,10000], "◇"),
-                              ("theme", [2500,3000,3500,4200,5000,12500], "◈")):
-        for i, price in enumerate(prices):
-            code = f"{key}_{i+1}"
-            yield Item(code, palettes[i]+"の"+CATEGORIES[key], f"{palettes[i]}の配色を使ったプロフィール用の{CATEGORIES[key]}。",
-                       icon, code, key, i, price, VALUES[i], "daily" if 1 <= i <= 4 else "regular")
-    names = ["月の砂", "星の欠片", "霜の粒", "翡翠の葉", "青い芽", "風の種", "潮の鏡", "水の紋", "深海の灯",
-             "夢の結晶", "夜の鍵", "彗星の尾", "太陽の環", "黎明の冠", "金の羅針盤", "星雲の核", "永遠の花", "暁の心臓"]
-    for idx, name in enumerate(names):
-        r = idx//3
-        code = f"gem_{idx+1:02}"
-        price = (600, 1600, 5000, 8500, 14000, 20000)[r]
-        yield Item(code, name, f"星の標本シリーズ No.{idx+1:02}。図鑑に記録される収集品。", "✧",
-                   code, "collection", r, price, VALUES[r], "regular" if idx%3 == 0 else "none",
-                   droppable=True)
-    yield Item("ascend", "星詠みの紋章", "初回転生を記念する装飾。", "✦", "ascend",
-               "prestige", 4, 18000, 1000, "limited", starts=int(start.timestamp()),
-               ends=int(datetime(dt.year+1, dt.month, 1, tzinfo=JST).timestamp()), prestige=1)
-    yield Item("solstice", "季節の光輪", "導入シーズン限定の装飾。", "✺", "solstice", "season",
-               3, 9000, 400, "limited", starts=int(start.timestamp()), ends=int(end.timestamp()),
-               season=start.strftime("%Y-%m"))
-    yield Item("festival", "星祭のメダル", "星祭イベントの記念品。", "✹", "festival", "collection",
-               2, 6000, 150, "limited", starts=int(start.timestamp()), ends=int(end.timestamp()),
-               season=start.strftime("%Y-%m"))
+    for row in data["items"]:
+        event = data["events"].get(row["code"])
+        if isinstance(event,dict):
+            yield Item(**row,starts=event["start"],ends=event["end"],season=local(event["start"]).strftime("%Y-%m") if row["category"]=="season" else "")
+        elif event:
+            annual = event == "year"
+            until = datetime(dt.year+1,dt.month,1,tzinfo=JST) if annual else end
+            yield Item(**row,starts=int(start.timestamp()),ends=int(until.timestamp()),
+                       season="" if annual else start.strftime("%Y-%m"))
+        else:
+            yield Item(**row)

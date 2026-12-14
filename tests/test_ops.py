@@ -70,6 +70,27 @@ class OperationTests(unittest.TestCase):
         asyncio.run(Database(self.db).initialize(12))
         self.meta,self.raw=package()
 
+    def test_publication_archive(self):
+        from bot.manager import activate
+        from bot.exchange import sha
+        import sqlite3
+        Database(self.db)._transaction(activate,"12")
+        p=self.store/"publication"
+        (p/"assets").mkdir(parents=True)
+        img=(Path("bot/shop/assets/background_1.png")).read_bytes()
+        key="hm_"+sha(img)[:24]+".png"
+        (p/"assets"/key).write_bytes(img)
+        pending=b'{"hold":"synthetic-test"}'
+        (p/"pending.json").write_bytes(pending)
+        snap=backup.snapshot(self.l,"manual",NOW)
+        self.assertEqual((snap/"pending.json").read_bytes(),pending)
+        self.assertEqual((snap/"assets"/key).read_bytes(),img)
+        backup.restore_test(snap)
+        with backup.database(snap/backup.DB) as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM content_history").fetchone()[0],1)
+        (snap/"pending.json").write_bytes(b"bad")
+        with self.assertRaises(Exception):backup.verify(snap)
+
     def keys(self):
         private=self.root/"sign.pem"
         openssl("genpkey","-algorithm","ED25519","-out",private)
@@ -337,3 +358,5 @@ class OperationTests(unittest.TestCase):
         for f in path.rglob("*"):
             if f.is_file():
                 self.assertNotIn(secret.encode(),f.read_bytes())
+
+

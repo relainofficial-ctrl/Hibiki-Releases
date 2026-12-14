@@ -1,3 +1,4 @@
+from bot.content import DATA, UI
 """Persistent Discord entry points and owner-scoped navigation."""
 import asyncio
 from dataclasses import dataclass,replace
@@ -17,11 +18,7 @@ from bot.seasons.views import label
 from bot.shop.views import Controls
 from bot.studio import banner
 
-NAMES=dict(mypage="マイページ",profile="プロフィール",level="レベル",prestige="転生",stats="活動統計",
-           daily="デイリー",mission="ミッション",wallet="ウォレット",shop="ショップ",
-           inventory="所持品",collection="コレクション",achievement="実績",title="称号",
-           rank="ランキング",season="シーズン",settings="個人設定",menu="メニュー",
-           admin="管理パネル",status="稼働状態",analytics="活動分析")
+NAMES=UI["actions"]
 PUBLIC=tuple(NAMES)[:-3]
 OLD_MAIN=("mypage","mission","shop","rank","settings")
 MAIN=(*OLD_MAIN[:3],"collection",*OLD_MAIN[3:])
@@ -273,7 +270,7 @@ async def render(bot,p):
         if body==Spec.description:
             embed.description=None if p.features==MAIN else body
     embed.set_image(url="attachment://panel.png")
-    digest=hashlib.sha256(repr((embed.to_dict(),keys)).encode()).hexdigest()
+    digest=hashlib.sha256(repr((embed.to_dict(),keys,UI,"renew17")).encode()).hexdigest()
     return embed,Entry(p,keys),digest
 
 

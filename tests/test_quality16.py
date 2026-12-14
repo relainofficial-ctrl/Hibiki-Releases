@@ -102,7 +102,7 @@ class Quality(unittest.IsolatedAsyncioTestCase):
             "SELECT count(*) FROM xp_ledger WHERE state='done'").fetchone()[0]), 1)
 
     def test_all_xp_boundaries(self):
-        curve = CURVES[1]
+        curve = CURVES[2]
         for n, threshold in enumerate(curve[1:], 1):
             self.assertEqual(advance(Player(), threshold-1).level,n)
             self.assertEqual(advance(Player(), threshold).level,n+1)

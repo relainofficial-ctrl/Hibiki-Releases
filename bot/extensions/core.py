@@ -1,3 +1,4 @@
+from bot.content import DATA, UI
 import math
 import time
 from datetime import timedelta
@@ -13,7 +14,7 @@ from bot.permissions import grants
 
 
 def card(bot, title, body):
-    embed = discord.Embed(title=title, description=body, colour=0x789AB6)
+    embed = discord.Embed(title=title, description=body, colour=int(UI["embed"][1:],16))
     return embed
 
 
@@ -53,6 +54,8 @@ async def status(bot, title="稼働状態"):
             state,color="正常",0x81DDB1
         embed.colour=color
         embed.description=f"**● {state}**　稼働 {uptime}"
+        if state=="正常":
+            embed.description += "　・　接続中"
         if fields.get("エラー"):
             embed.insert_field_at(0,name="エラー件数",value=fields["エラー"],inline=False)
             for n,field in enumerate(embed.fields):
@@ -72,7 +75,9 @@ async def home(i,group=None):
     if "system" in allowed:
         embed=await status(i.client,"管理パネル")
         for n in reversed(range(len(embed.fields))):
-            if embed.fields[n].name not in ("エラー件数","公開ランキングの反映待ち","未処理","SQLite","Discord API・Gateway"):
+            field=embed.fields[n]
+            if (field.name not in ("エラー件数","公開ランキングの反映待ち","未処理","SQLite","Discord API・Gateway")
+                    or ("● 正常" in embed.description and field.name in ("エラー件数","Discord API・Gateway"))):
                 embed.remove_field(n)
     else:
         embed=card(i.client,"管理パネル",None)
@@ -85,7 +90,6 @@ class AdminPanel(Panel):
         from .navigation import route
         self.navigation=False
         self.clear_items()
-        self.add_item(self.refresh)
         from .navigation import ADMIN
         if allowed is None:
             allowed=set(ADMIN)
@@ -99,7 +103,7 @@ class AdminPanel(Panel):
         groups={name:items for name,items in groups.items() if items}
         self.group=group if group in groups else next(iter(groups),None)
         if len(groups)>1:
-            select=discord.ui.Select(placeholder="管理カテゴリ",row=1,options=[
+            select=discord.ui.Select(placeholder="管理カテゴリを切替",row=1,options=[
                 discord.SelectOption(label=name,value=name,default=name==self.group)
                 for name in groups])
             async def choose(i):
@@ -112,6 +116,8 @@ class AdminPanel(Panel):
             b=discord.ui.Button(label=ADMIN[key],row=2)
             b.callback=visit
             self.add_item(b)
+        self.refresh.row=4
+        self.add_item(self.refresh)
 
     @discord.ui.button(label="更新", style=discord.ButtonStyle.primary)
     async def refresh(self, interaction, button):

@@ -175,7 +175,9 @@ class Missions(unittest.IsolatedAsyncioTestCase):
             if first is None and p.level == 100:
                 first = d+1
         xp, coins, _, _, first_day = simulate(30, 120, 100, catalogue())
-        self.assertEqual((total, month, first), (xp*60, xp*60, first_day))
+        self.assertEqual((total, month), (xp*60, xp*60))
+        self.assertIsNone(first)
+        self.assertEqual(first_day,31)
         self.assertEqual(await self.bank.balance(1), coins)
         self.assertTrue(await self.bank.audit())
 
@@ -246,11 +248,11 @@ class Missions(unittest.IsolatedAsyncioTestCase):
 
     async def test_auto_prestige(self):
         await self.xp.change(1, 0)
-        self.event(amount=3995)
+        self.event(amount=4315)
         await self.xp.process()
         result, _ = await self.s.checkin(1, T)
         self.assertEqual((result.after.prestige, result.after.progress), (1, 25*60))
-        self.assertEqual((await self.xp.profile(1, T))[1], 60025*60)
+        self.assertEqual((await self.xp.profile(1, T))[1], 64825*60)
 
     async def test_next_period_config(self):
         for kind, days in (("check", 1), ("day", 1), ("week", 7), ("month", 30)):

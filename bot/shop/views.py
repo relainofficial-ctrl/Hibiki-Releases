@@ -84,16 +84,16 @@ class Browser(Controls):
         self.day = local(now).date().isoformat()
         lines = [note] if note else []
         if self.mode == "shop":
-            self.select("店舗", {k:v for k,v in SHOPS.items() if k!="none"}, self.filter("shop"),0,self.shop)
+            self.select("店舗を切替", {k:v for k,v in SHOPS.items() if k!="none"}, self.filter("shop"),0,self.shop)
             candidates = [x for x in items.values() if x.shop==self.shop and x.on_sale(now)
                           and (x.shop!="daily" or x.code in daily)]
             balance = await store.bank.balance(self.owner)
             player,bank_on=await buyer(store,self.owner)
-            lines.append(f"所持金　**{balance:,} {unit}**　・　{SHOPS[self.shop]}店")
+            lines.append(f"所持金　**{balance:,} {unit}**　・　{SHOPS[self.shop]}")
             if not cfg["enabled"]:
                 lines.append("販売停止中")
             if self.shop=="daily":
-                lines.append("毎日 0 時更新（日本時間）")
+                lines.append("0時更新（日本時間）")
         else:
             candidates = list(items.values())
             if self.mode=="inventory":
@@ -151,9 +151,9 @@ class Browser(Controls):
             await self.show(j)
 
         if self.mode=="shop":
-            self.select("表示形式",LIST_MODES,switch,2,layout)
+            self.select("表示を切替",LIST_MODES,switch,2,layout)
             if shown:
-                self.select("商品を選択",{x.code:f"{x.name}　{RARITY_JA[x.rarity]}　{x.cost:,} {unit}" for x in shown},self.detail,1)
+                self.select("商品を見る",{x.code:f"{x.name}　{RARITY_JA[x.rarity]}　{x.cost:,} {unit}" for x in shown},self.detail,1)
         else:
             # Keep the final row available for paging and navigation.
             options={"item:"+x.code:x.name for x in shown}
@@ -165,11 +165,13 @@ class Browser(Controls):
                 if prefix=="mode":
                     return await switch(j,key)
                 await self.detail(j,key)
-            self.select("アイテム詳細・表示形式",options,action,3)
+            self.select("詳細を見る・表示を切替",options,action,3)
         if not shown:
             lines.append("該当するアイテムはありません。")
-        self.button("前へ",self.turn(-1),row=3 if self.mode=="shop" else 4,disabled=not self.page)
-        self.button("次へ",self.turn(1),row=3 if self.mode=="shop" else 4,disabled=self.page+1>=pages)
+        if self.page:
+            self.button("前へ",self.turn(-1),row=3 if self.mode=="shop" else 4)
+        if self.page+1<pages:
+            self.button("次へ",self.turn(1),row=3 if self.mode=="shop" else 4)
         embed = card(i.client,f"{TITLES[self.mode]}　{self.page+1} / {pages}","\n\n".join(lines))
         if shown:
             from bot.studio import illustrate,products

@@ -39,9 +39,11 @@ def build(root,out,key=None,tag=None):
     out.mkdir(parents=True,exist_ok=True)
     (out/SIG).unlink(missing_ok=True)
     names=subprocess.check_output(["git","ls-files","-z"],cwd=root).decode().split("\0")
-    required={"bot/panels.py","bot/studio.py","bot/mypage.py","bot/migrations/011_panels.sql","bot/migrations/012_permissions.sql",
+    required={"docs/hibiki.csv","bot/panels.py","bot/studio.py","bot/mypage.py","bot/migrations/011_panels.sql","bot/migrations/012_permissions.sql",
               "bot/choices.py","tests/test_panels.py","tests/test_ui124.py","deploy/install.sh",
               "deploy/preflight.sh","ops/transfer.py","requirements.txt"}
+    if (root/"docs/hibiki_next.csv").exists():
+        required.add("docs/hibiki_next.csv")
     for base in ("bot","ops","tests","deploy"):
         required.update(p.relative_to(root).as_posix() for p in (root/base).rglob("*")
                         if p.is_file() and allowed(p.relative_to(root).as_posix()))

@@ -25,12 +25,12 @@ from bot.growth.views import Prestige, Ranking, level_card
 from bot.moderation.rules import Activity
 
 T = int(datetime(2026, 12, 1, tzinfo=JST).timestamp())
-COST = 60000 * UNIT
+COST = 64800 * UNIT
 
 
 class Balance(unittest.TestCase):
     def test_curve(self):
-        curve = CURVES[1]
+        curve = CURVES[2]
         self.assertEqual(len(curve), 100)
         self.assertEqual((curve[0], curve[-1]), (0, COST))
         steps = [b-a for a, b in zip(curve, curve[1:])]
@@ -40,12 +40,12 @@ class Balance(unittest.TestCase):
 
     def test_projection(self):
         self.assertEqual([simulate(m, v, False) for _, m, v in MODELS],
-                         [(9000, 34, 200), (31500, 70, 58), (63000, 100, 29)])
+                         [(9000, 34, 216), (31500, 68, 62), (63000, 98, 31)])
         self.assertEqual([simulate(m, v, True) for _, m, v in MODELS],
-                         [(39000, 79, 52), (61500, 100, 30), (93000, 100, 22)])
+                         [(39000, 76, 56), (61500, 97, 33), (93000, 100, 24)])
 
     def test_curve_upgrade(self):
-        old = advance(Player(), 40000*UNIT)
+        old = advance(Player(curve=1), 40000*UNIT)
         with patch.dict(CURVES, {2: thresholds(90000, 200)}), patch("bot.growth.model.CURRENT", 2):
             self.assertEqual(advance(old).level, old.level)
             next_cycle = advance(advance(old, 20000*UNIT), manual=True)
@@ -117,7 +117,7 @@ class Rewards(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.profile(now=T-1))[2], 35)
 
     async def test_manual_single_use_no_loss(self):
-        self.add(amount=4010)
+        self.add(amount=4330)
         await self.store.process()
         p, total, month, _ = await self.profile()
         self.assertEqual((p.level, p.prestige, p.progress), (100, 0, COST+150*UNIT))
@@ -133,7 +133,7 @@ class Rewards(unittest.IsolatedAsyncioTestCase):
 
     async def test_auto_multi_and_no_multiplier(self):
         await self.store.change(1, 0)
-        self.add(amount=12000)
+        self.add(amount=12960)
         await self.store.process()
         p = (await self.profile())[0]
         self.assertEqual((p.prestige, p.progress, p.level), (3, 0, 1))
@@ -143,7 +143,7 @@ class Rewards(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.profile())[0].progress, 15*UNIT)
 
     async def test_toggle_with_excess(self):
-        self.add(amount=9001)
+        self.add(amount=9641)
         await self.store.process()
         p = (await self.profile())[0]
         self.assertEqual(p.level, 100)
@@ -268,7 +268,7 @@ class Rewards(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.store.overview())[1], {"done": 127})
 
     async def test_preview_requires_confirmation(self):
-        self.add(amount=4000)
+        self.add(amount=4320)
         await self.store.process()
         profile = await self.profile()
         self.assertIn("Lv.100", level_card(self.bot, profile).title)

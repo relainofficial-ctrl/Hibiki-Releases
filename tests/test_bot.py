@@ -96,7 +96,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(cmd.default_permissions)
             self.assertFalse(await cmd._check_can_run(self.i))
         self.i.guild.owner_id = self.i.user.id
-        self.assertIn("v0.1.0-beta.12", str((await self.invoke("status"))["embed"].to_dict()))
+        self.assertIn("v0.1.0-beta.13", str((await self.invoke("status"))["embed"].to_dict()))
         panel = (await self.invoke("admin"))["view"]
         self.assertTrue(await panel.interaction_check(self.i))
         await panel.children[0].callback(self.i)
@@ -164,7 +164,8 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         self.assertIn("開催中",screen["embed"].title)
         self.assertIn("5,000",screen["embed"].description)
         rank = (await self.invoke("rank"))["view"]
-        self.assertEqual(len(rank.metric_select.options),16)
+        self.assertEqual(len(rank.metric_select.options),15)
+        self.assertIn("実績数・達成率",[o.label for o in rank.metric_select.options])
         await (await self.invoke("settings"))["view"].seasons.callback(self.i)
         view = self.i.edit_original_response.await_args.kwargs["view"]
         await view.children[0].callback(self.i)

@@ -1,8 +1,9 @@
+from bot.content import DATA, UI
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 
 UNIT = 60
-CURRENT = 1
+CURRENT = DATA["growth"]["current"]
 
 
 def thresholds(target, initial):
@@ -11,7 +12,7 @@ def thresholds(target, initial):
 
 
 # Append future versions here. Existing cycles stay pinned until prestige.
-CURVES = {1: thresholds(60_000, 100)}
+CURVES = {int(k): thresholds(*args) for k,args in DATA["growth"]["curves"].items()}
 
 
 @dataclass(frozen=True)

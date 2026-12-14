@@ -12,9 +12,8 @@ from bot.growth.badge import badge
 from bot.shop.model import ASSETS
 
 SIZE = (1600,900)
-WHITE = "#F3F7FF"
-MUTED = "#B5C3D8"
-DARK = "#0E1627"
+from bot.content import UI
+WHITE, MUTED, DARK = UI["white"], UI["dim"], UI["navy"]
 LIMIT = 2*1024*1024
 
 
@@ -109,6 +108,9 @@ def render(data,raw=None):
     mask=Image.new("L",(176,176))
     ImageDraw.Draw(mask).ellipse((0,0,175,175),255)
     im.paste(face,(109,104),mask)
+    if data.get("outfit"):
+        collar=asset(data["outfit"],data).resize((198,198),Image.Resampling.LANCZOS)
+        im.paste(collar,(98,94),collar)
     label(d,322,149,data["name"],86,WHITE,960,True)
     label(d,323,243,data.get("title") or "メンバー",70,MUTED,949)
     if data.get("jewel"):
@@ -127,15 +129,15 @@ def render(data,raw=None):
             im.paste(crest,(108,311),crest)
             label(d,238,367,f"Lv.{data['level']}",110,WHITE,460,True)
             label(d,1490,366,data["remaining"],81,WHITE,777,True,"rm")
-            d.rounded_rectangle((110,459,1490,505),23,fill="#3E506B")
+            d.rounded_rectangle((110,449,1490,505),23,fill="#3E506B")
             span=int(1380*data["ratio"])
             if span:
-                d.rounded_rectangle((110,459,110+max(6,span),505),min(23,span//2),fill=accent)
+                d.rounded_rectangle((110,449,110+max(6,span),505),min(23,span//2),fill=accent)
         cells=sorted(data["summary"],key=lambda pair:pair[0]!="所持通貨")
         for index,(name,value) in enumerate(cells[:2]):
             x=110+index*712
             label(d,x,600,name,70,MUTED,670)
-            label(d,x,722,value,102,WHITE,670,True)
+            label(d,x,722,value,111,WHITE,670,True)
         if not cells and "level" not in data:
             label(d,110,540,"統計は非表示です",80,WHITE,1350,True)
     return encode(im)

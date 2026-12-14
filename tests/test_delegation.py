@@ -108,7 +108,7 @@ class Delegation(IsolatedAsyncioTestCase):
     async def test_filtered_buttons_and_owner_ui(self):
         await change(self.owner,"mod",2,{"members"},0)
         view=AdminPanel(20,await grants(self.i))
-        self.assertEqual([b.label for b in view.children],["更新","メンバー管理"])
+        self.assertEqual([b.label for b in view.children],["メンバー管理","更新"])
         await route(self.owner,"access")
         panel=self.owner.edit_original_response.await_args.kwargs["view"]
         self.assertTrue(any(isinstance(b,discord.ui.RoleSelect) for b in panel.children))
@@ -150,7 +150,8 @@ class Delegation(IsolatedAsyncioTestCase):
         after=db._transaction(snapshot)
         compare(untouched,db.path)
         self.assertEqual(len(before),90)
-        self.assertEqual(set(after)-set(before),{"hibiki_roles","hibiki_role_history"})
+        self.assertEqual(set(after)-set(before),{"hibiki_roles","hibiki_role_history","content_history"})
+        self.assertEqual(after["schema_migrations"].pop()[0],13)
         self.assertEqual(after["schema_migrations"].pop()[0],12)
         for table,rows in before.items():
             self.assertEqual(after[table],rows,table)

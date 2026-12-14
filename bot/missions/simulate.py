@@ -1,14 +1,14 @@
 """Offline cohort comparison, using the production template catalogue and scoring."""
 import random
-import sqlite3
-from contextlib import closing
 from datetime import datetime, timedelta
 
 from bot.activity.model import JST, local
-from bot.db import MIGRATIONS
+from bot.content import DATA
+
+MSG, VC = DATA["growth"]["xp"]
+CMSG, CVC = DATA["growth"]["coins"]
 from bot.growth.model import CURVES, CURRENT, UNIT
 from .model import COUNTS, DAY_POINTS, KINDS, bounds, defaults, generate
-from .store import templates
 
 MODELS = [("低活動", 10, 30), ("標準", 30, 120), ("高活動", 60, 240),
           ("テキスト中心", 70, 0), ("VC中心", 0, 210)]
@@ -16,9 +16,9 @@ MODELS = [("低活動", 10, 30), ("標準", 30, 120), ("高活動", 60, 240),
 
 def expected(messages, minutes, probability):
     """Four weekly awards, independent completions, exact probability p for each goal."""
-    base = 30*(messages*3 + minutes)
-    xp = 5*base + 3000
-    coins = base + 3000
+    base = 30*(messages*CMSG + minutes*CVC)
+    xp = 30*(messages*MSG + minutes*VC + defaults("check")["xp"])
+    coins = base + 30*defaults("check")["coins"]
     for kind, periods in zip(KINDS, (30, 4, 1)):
         share = .8*probability + .2*probability**sum(COUNTS[kind])
         xp += defaults(kind)["xp"]*periods*share
@@ -27,10 +27,7 @@ def expected(messages, minutes, probability):
 
 
 def catalogue():
-    with closing(sqlite3.connect(":memory:")) as c:
-        c.execute("CREATE TABLE activity_events(id, kind, amount)")
-        c.executescript((MIGRATIONS/"006_missions.sql").read_text(encoding="utf8"))
-        return templates(c)
+    return [(x["code"],x["title"],x["metric"],x["base"]) for x in DATA["templates"]]
 
 
 def simulate(messages, minutes, rate, rows):
@@ -42,8 +39,8 @@ def simulate(messages, minutes, rate, rows):
     cost = CURVES[CURRENT][-1]//UNIT
     for day in range(1, 366):
         now = int((origin+timedelta(days=day-1)).timestamp())
-        total_xp += messages*15 + minutes*5 + 100
-        total_coins += messages*3 + minutes + 100
+        total_xp += messages*MSG + minutes*VC + defaults("check")["xp"]
+        total_coins += messages*CMSG + minutes*CVC + defaults("check")["coins"]
         for kind in KINDS:
             start, end = bounds(kind, now)
             if kind not in current or current[kind]["start"] != start:

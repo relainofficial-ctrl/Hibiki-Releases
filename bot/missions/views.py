@@ -93,12 +93,16 @@ class Missions(Panel):
             if self.page is not None:
                 lines.append(f"{local(start):%Y/%m/%d} 〜 {local(end-1):%m/%d}")
             rows=sorted(rows,key=lambda r:0 if r[3] and not r[4] else 2 if r[4] else 1)
+            claimed_count=sum(1 for r in rows if r[4])
+            if claimed_count:
+                lines.append(f"受取済み {claimed_count} / {len(rows)}")
             for slot,goal,value,done,claimed in rows:
                 status="受取済み" if claimed else "期限終了" if expired else "受取可能" if done else "進行中"
                 name=goal.label()
                 details.append(f"**{name}**　{value}/{goal.target}\n{status}　{reward(goal.xp,goal.coins,symbol)}")
                 short=f"投稿・VCの選択課題（{goal.target}pt）" if goal.metric=="mixed" else name
-                graph.append((short,value,goal.target,status,reward(goal.xp,goal.coins,symbol)))
+                if not claimed:
+                    graph.append((short,value,goal.target,status,reward(goal.xp,goal.coins,symbol)))
                 if done and not claimed and not expired:
                     xp+=goal.xp
                     coins+=goal.coins
@@ -120,14 +124,15 @@ class Missions(Panel):
         if award:
             lines.insert(0,f"受取完了　{reward(award.xp,award.coins,symbol)}" if award.count else "受取可能な報酬はありません。")
         e=card(i.client,title,"\n".join(lines))
-        if graph:
+        self.switch_display.disabled=not graph
+        if details:
             from bot.studio import illustrate,progress
             if any("選択課題" in row[0] for row in graph):
-                e.set_footer(text="選択課題の条件は「文字表示」で確認できます。")
+                e.set_footer(text="選択条件は「文字表示」へ")
             fallback=e.copy()
             fallback.remove_footer()
             fallback.description="\n".join(lines+details)
-            if self.plain:
+            if self.plain or not graph:
                 await i.edit_original_response(content=None,embed=fallback,attachments=[],view=self)
             else:
                 await illustrate(i,e,self,progress,graph,fallback=fallback)
@@ -153,7 +158,7 @@ class Missions(Panel):
         view.add_item(button)
         await view.render(i)
 
-    @discord.ui.select(row=1,placeholder="期間", options=[
+    @discord.ui.select(row=1,placeholder="期間を切替", options=[
         discord.SelectOption(label=NAMES[k], value=k) for k in KINDS])
     async def period(self, i, select):
         await i.response.defer()

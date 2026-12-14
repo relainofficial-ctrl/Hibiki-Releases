@@ -1,3 +1,4 @@
+from bot.content import DATA, UI
 import calendar
 import hashlib
 import math
@@ -10,7 +11,7 @@ from bot.activity.model import local, period_start
 NAMES = {"check": "デイリー報酬", "day": "デイリー", "week": "ウィークリー", "month": "シーズン"}
 KINDS = ("day", "week", "month")
 COUNTS = {"day": (1, 2), "week": (2, 3), "month": (3, 5)}
-DEFAULT = {"check": (100, 100), "day": (300, 150), "week": (2000, 1000), "month": (10000, 5000)}
+DEFAULT = {k:tuple(v) for k,v in DATA["missions"].items()}
 GRACE = 7*86400
 DAY_POINTS = 20
 

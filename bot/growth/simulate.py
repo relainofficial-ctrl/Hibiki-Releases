@@ -1,19 +1,22 @@
 """Offline projections only. Never imports the reward writer."""
+from bot.content import DATA
 from .model import CURRENT, CURVES, UNIT, Player, advance
 
 MODELS = [("低活動", 10, 30), ("標準", 30, 120), ("高活動", 60, 240)]
 
 
-def simulate(messages, minutes, future, message_rate=15, voice_rate=5):
+def simulate(messages, minutes, future, message_rate=DATA["growth"]["xp"][0], voice_rate=DATA["growth"]["xp"][1]):
+    rewards=DATA["missions"]
+    bonus=lambda d: sum(rewards[k][0] for k,n in (("check",1),("day",1),("week",7),("month",30)) if d%n==0)
     daily = messages*message_rate + minutes*voice_rate
-    if not daily and not future:
+    if not daily and (not future or not bonus(210)):
         return (0, 1, None)
     first = None
     total = 0
     for day in range(1, 31):
         total += daily
         if future:
-            total += 100 + 300 + 2000*(day % 7 == 0) + 10000*(day % 30 == 0)
+            total += bonus(day)
         state = advance(Player(), total*UNIT)
         if state.level == 100 and first is None:
             first = day
@@ -23,7 +26,7 @@ def simulate(messages, minutes, future, message_rate=15, voice_rate=5):
         day += 1
         value += daily
         if future:
-            value += 400 + 2000*(day % 7 == 0) + 10000*(day % 30 == 0)
+            value += bonus(day)
         if value*UNIT >= CURVES[CURRENT][-1]:
             first = day
     return total, state.level, first

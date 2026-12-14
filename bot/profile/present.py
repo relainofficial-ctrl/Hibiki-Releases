@@ -17,13 +17,16 @@ def scope(c,g,m):
 
 
 def rank(c,g,m,period):
-    row = c.execute("""SELECT place FROM (SELECT member,rank() OVER (
-        ORDER BY length(units) DESC, units DESC) place FROM xp_scores JOIN users ON
-        guild_id=guild AND user_id=member WHERE guild=? AND season=? AND units!='0' AND stats_public=1
-        AND NOT EXISTS(SELECT 1 FROM season_preferences sp WHERE sp.guild=guild_id
-                       AND sp.member=user_id AND sp.participating=0))
-        WHERE member=?""",(g,period,m)).fetchone()
-    return f"{row[0]:,}位" if row else "対象外"
+    from bot.seasons.ranking import source
+    _,sql=source("xp_month" if period else "xp",False)
+    args=dict(guild=g,period=period,me=m)
+    score=c.execute("SELECT r.units"+sql+" AND r.member=:me",args).fetchone()
+    if not score:
+        return "対象外"
+    args["units"]=score[0]
+    count=c.execute("SELECT count(*)"+sql+
+        " AND (length(r.units),r.units)>(length(:units),:units)",args).fetchone()[0]
+    return f"{count+1:,}位"
 
 
 def snapshot(c,g,m,owner,detail,name,brand,draft=None):
@@ -46,6 +49,9 @@ def snapshot(c,g,m,owner,detail,name,brand,draft=None):
     items = book["items"]
     for key in SLOTS:
         data[key] = items[p[key]].asset if p[key] else cfg[key]
+    costume=c.execute("SELECT code FROM equipment WHERE guild=? AND member=? AND category='outfit'",(g,m)).fetchone()
+    if costume and costume[0] in items and (owner or stats):
+        data["outfit"]=items[costume[0]].asset
     if p["jewel"]:
         data["jewel"] = items[p["jewel"]].asset
     selected = [data.get(k,"") for k in (*SLOTS,"jewel")]

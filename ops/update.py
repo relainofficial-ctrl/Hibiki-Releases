@@ -50,10 +50,26 @@ def migrate(app,store,guild):
     store.chmod(0o770)
 
 
+def copy_publication(source,store):
+    import re
+    from .backup import checksum
+    dest=store/"publication"/"assets"
+    dest.mkdir(exist_ok=True,parents=True)
+    dest.parent.chmod(0o770)
+    dest.chmod(0o770)
+    for asset in source.glob("hm_*.png"):
+        check(re.fullmatch(r"hm_[a-f0-9]{24}\.png",asset.name) and asset.resolve()==asset and
+              asset.is_file() and asset.stat().st_size<=2*1024**2 and
+              asset.stem=="hm_"+checksum(asset)[:24],"content-asset")
+        shutil.copyfile(asset,dest/asset.name)
+        (dest/asset.name).chmod(0o660)
+
+
 def smoke(l,app,store,guild):
     with tempfile.TemporaryDirectory(dir=l.stores) as tmp:
         scratch=Path(tmp)
         clone(store/DB,scratch/DB)
+        copy_publication(store/"publication"/"assets",scratch)
         (scratch/".disposable").touch()
         execute([python(app),"-B","-m","bot","--smoke"],app,"startup",
                 {"GUILD_ID":guild,"DISCORD_TOKEN":"offline","DATA_DIR":str(scratch),"LOG_DIR":str(scratch/"logs")})
@@ -128,7 +144,9 @@ def apply(l,meta,raw,now,cfg=None):
         final=snapshot(l,"final",int(time.time()))
         dest=l.stores/uuid.uuid4().hex
         dest.mkdir(mode=0o770)
+        check(not (store/"publication"/"pending.json").exists(),"content-pending")
         guild=clone(final/DB,dest/DB)
+        copy_publication(final/"assets",dest)
         check(txn["guild"]==guild,"wrong-db")
         migrate(app,dest,guild)
         smoke(l,app,dest,guild)

@@ -54,7 +54,7 @@ def verify(folder):
     check(DB in info["files"] and "settings.json" in info["files"],"backup-index")
     for name,h in info["files"].items():
         path=folder/name
-        check((name in (DB,"settings.json") or re.fullmatch("assets/[a-zA-Z0-9_-]+\\.png",name))
+        check((name in (DB,"settings.json","pending.json") or re.fullmatch("assets/[a-zA-Z0-9_-]+\\.png",name))
               and path.resolve()==path and checksum(path)==h,"backup-hash")
     check(integrity(folder/DB)==info["guild"],"backup-guild")
     return info
@@ -77,6 +77,15 @@ def snapshot(l,kind,now):
         for asset in (app/"bot/shop/assets").glob("*.png"):
             check(asset.is_file() and asset.resolve()==asset,"asset")
             shutil.copyfile(asset,tmp/"assets"/asset.name)
+        for asset in (source.parent/"publication"/"assets").glob("hm_*.png"):
+            check(re.fullmatch(r"hm_[a-f0-9]{24}\.png",asset.name) and asset.is_file() and
+                  asset.resolve()==asset and asset.stat().st_size<=2*1024**2 and
+                  asset.stem=="hm_"+checksum(asset)[:24],"content-asset")
+            shutil.copyfile(asset,tmp/"assets"/asset.name)
+        pending=source.parent/"publication"/"pending.json"
+        if pending.exists():
+            check(pending.resolve()==pending and pending.is_file() and pending.stat().st_size<=70*1024**2,"pending path")
+            shutil.copyfile(pending,tmp/"pending.json")
         check(any((tmp/"assets").iterdir()),"missing-assets")
         save(tmp/"settings.json",preferences(l))
         files={p.relative_to(tmp).as_posix():checksum(p) for p in tmp.rglob("*") if p.is_file()}
@@ -121,6 +130,8 @@ def restore_test(folder):
         path=Path(tmp).resolve()
         check(clone(folder/DB,path/DB)==info["guild"],"restore")
         shutil.copytree(folder/"assets",path/"assets")
+        if "pending.json" in info["files"]:
+            shutil.copyfile(folder/"pending.json",path/"pending.json")
         shutil.copyfile(folder/"settings.json",path/"settings.json")
         for name,h in info["files"].items():
             if name!=DB:

@@ -5,6 +5,7 @@ from bot.growth.model import gauge,xp_text
 from bot.growth.store import score,season_at
 from bot.shop.views import Controls
 from bot.shop.store import stamp
+from bot.content import DATA
 from .model import METRICS,STATES,MONTHLY
 from .ranking import board,scores,visibility,qualified
 from .store import history,settings
@@ -71,11 +72,16 @@ class Ranking(Controls):
         periods(self,await store(i).seasons(),s.key,change,self.offset)
         self.prev.disabled = not self.page
         self.next.disabled = self.page+1>=result.pages
+        for b in (self.prev,self.next):
+            if result.pages==1:
+                self.remove_item(b)
+            elif b not in self.children:
+                self.add_item(b)
         self.toggle.label = "累計XPへ" if self.metric!="xp" else "今シーズンXPへ"
         for opt in self.metric_select.options:
             opt.default = opt.value==self.metric
         mine=f"{result.mine:,}位" if result.mine else "対象外"
-        own=next((value for uid,value,_ in result.rows if str(uid)==str(self.owner)),"")
+        own=result.own or ""
         lines=[f"**自分の順位　{mine}**　{own}"]
         if result.gap:
             lines.append("上位との差　"+result.gap)
@@ -98,9 +104,10 @@ class Ranking(Controls):
             full.append(line)
             member=guild.get_member(int(uid)) if guild else None
             leaders.append((pos,member.display_name if member else f"メンバー …{str(uid)[-4:]}",score_text))
+
+        name=("実績" if self.metric=="completion" else METRICS[self.metric])+"ランキング"
         if len(leaders)>1:
-            listing.append(f"{leaders[0][0]}位 〜 {leaders[-1][0]}位")
-        name=METRICS[self.metric]+"ランキング"
+            listing.append(f"{leaders[0][0]}位〜{leaders[-1][0]}位")
         fallback=embed(i,s,name,lines+full)
         self.rewards.disabled=not s.enabled
         self.text_mode.disabled=not leaders
@@ -123,7 +130,8 @@ class Ranking(Controls):
         await season(i,self.key)
 
     @discord.ui.select(row=0,placeholder="ランキングを選択",options=[
-        discord.SelectOption(label=v,value=k) for k,v in METRICS.items()])
+        discord.SelectOption(label="実績数・達成率" if k=="completion" else METRICS[k],value=k,description=group)
+        for group,keys in DATA["groups"].items() for k in keys if k!="achievements"])
     async def metric_select(self,i,menu):
         await i.response.defer()
         self.metric = menu.values[0]

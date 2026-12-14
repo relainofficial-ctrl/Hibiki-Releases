@@ -265,7 +265,9 @@ class Seasons(Shop):
 
     async def rank(self,user,metric,key=None,page=0,now=None):
         def read(c):
-            rows = history(c,self.g)
-            s = next((r for r in rows if r.key==key),rows[0])
+            row=c.execute("SELECT * FROM seasons WHERE guild=? AND season=?",(self.g,key)).fetchone() if key else None
+            if not row:
+                row=c.execute("SELECT * FROM seasons WHERE guild=? ORDER BY number DESC LIMIT 1",(self.g,)).fetchone()
+            s=Season(*row[1:])
             return s,board(c,self.g,s,metric,str(user),page,stamp(now))
         return await self.read(read)
