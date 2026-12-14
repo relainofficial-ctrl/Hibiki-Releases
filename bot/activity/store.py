@@ -170,8 +170,11 @@ class Ledger:
                 self.sessions, self.cursor = {}, None
                 return
             start = self.cursor
-            if start is not None and now < start and not reset:
-                return
+            if start is not None and now < start:
+                if not reset:
+                    return
+                # A reconnect during a clock correction must not replay credited time.
+                now = start
             # Never bridge offline periods or a missed heartbeat.
             recover = reset or start is None or now - start > 75
             old = {} if recover else self.sessions
@@ -209,10 +212,12 @@ class Ledger:
                              (*args, int(public)))
             row = conn.execute("SELECT stats_public FROM users WHERE guild_id=? AND user_id=?", args).fetchone()
             return bool(row and row[0])
+        if public is None:
+            return await self.db.read_snapshot(read)
         return await self.tx(read)
 
     async def can_view(self, viewer, target):
         return viewer == target or await self.visibility(target)
 
     async def stats(self, user, period, now, channel=None):
-        return await self.tx(lambda c: summarize(c, self.guild, user, period, now, channel))
+        return await self.db.read_snapshot(lambda c: summarize(c, self.guild, user, period, now, channel))

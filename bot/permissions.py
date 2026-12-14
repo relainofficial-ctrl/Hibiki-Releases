@@ -23,7 +23,7 @@ def rows(c, guild):
 
 
 async def policy(i):
-    return await asyncio.to_thread(i.client.db._transaction, rows, i.guild_id)
+    return await i.client.db.read_snapshot(rows, i.guild_id)
 
 
 async def grants(i, member=None):
@@ -35,10 +35,13 @@ async def grants(i, member=None):
         return set()
     if guild.owner_id == user.id:
         return categories() | {"access"}
-    cached = guild.get_member(user.id)
-    if not cached or cached.id != user.id:
+    if guild.get_member(user.id) is None:
         return set()
     mapping = await policy(i)
+    # discord.py can replace the cached Member object during a database await.
+    cached = guild.get_member(user.id)
+    if not cached or cached.id != user.id or getattr(cached,"bot",False):
+        return set()
     ids = {r.id for r in getattr(user,"roles",())} & {r.id for r in cached.roles}
     result = set()
     for role, scopes, _ in mapping.values():

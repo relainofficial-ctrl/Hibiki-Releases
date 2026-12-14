@@ -99,7 +99,7 @@ class Records:
                            pinned=bool(pin),public=bool(pub),metric=metric,minutes=n,revision=r,
                            state=state,digest=h,checked=checked)
                     for k,t,f,d,ch,m,pin,pub,metric,n,r,state,h,checked in rows}
-        return await self.tx(read)
+        return await self.db.read_snapshot(read)
 
     async def put(self,p):
         p.validate()

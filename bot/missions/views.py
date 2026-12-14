@@ -163,16 +163,27 @@ class Missions(Panel):
     async def collect(self, i, index=None):
         pid,day = self.pid,self.today
         await i.response.defer()
-        try:
-            daily=Award()
-            if index is None and day:
+        daily, result, hits = Award(), Award(), []
+        paused = False
+        if index is None and day:
+            try:
                 daily,hits=await cog(i).store.checkin(self.owner,None,day)
-                await cog(i).after(self.owner,daily,hits)
-            result=await cog(i).store.claim(self.owner,pid,slot=index) if pid else Award()
-        except Paused:
-            return await private(i, "XPまたは通貨が停止中です。受取申請を保存し、再開後に再試行します。")
-        await self.render(i,Award(result.xp+daily.xp,result.coins+daily.coins,result.count+daily.count))
-        await cog(i).after(self.owner, result, [])
+            except Paused:
+                paused = True
+        # A paused daily claim must not skip recording the other requested slots.
+        if pid:
+            try:
+                result=await cog(i).store.claim(self.owner,pid,slot=index)
+            except Paused:
+                paused = True
+        if paused:
+            await private(i, "停止中の報酬は申請済みです。再開後に再試行します。")
+        if not paused or daily.count or result.count:
+            await self.render(i,Award(result.xp+daily.xp,result.coins+daily.coins,result.count+daily.count))
+        if daily.count or hits:
+            await cog(i).after(self.owner,daily,hits)
+        if result.count:
+            await cog(i).after(self.owner,result,[])
 
     @discord.ui.select(row=2,placeholder="個別に受け取る")
     async def one(self, i, select):

@@ -1,11 +1,10 @@
 import json
-from datetime import timedelta
 from dataclasses import astuple
 
 from bot.activity.model import local
 from bot.growth.store import score,season_at
 from bot.missions.model import GRACE,bounds
-from bot.missions.store import Award,config as mission_config,increment,pay
+from bot.missions.store import Award,config as mission_config,increment,insert_daily,pay
 from bot.shop.model import Item,require
 from bot.shop.store import Shop,own,persist,stamp
 from .art import art
@@ -88,10 +87,7 @@ def recover(c,g,now):
             else:
                 day = local(requested).date()
                 rid = f"missions:{g}:{m}:check:{day}"
-                old = c.execute("SELECT streak FROM daily_receipts WHERE guild=? AND member=? AND day=?",
-                                (g,m,(day-timedelta(days=1)).isoformat())).fetchone()
-                if c.execute("INSERT OR IGNORE INTO daily_receipts VALUES(?,?,?,?,?,?)",
-                             (g,m,str(day),requested,(old[0] if old else 0)+1,rid)).rowcount:
+                if insert_daily(c,g,m,requested,rid):
                     cfg = mission_config(c,g,"check",requested)
                     pay(c,g,m,"check",rid,now,requested,cfg["xp"],cfg["coins"],Award())
                     increment(c,g,m,requested,"check",1)
@@ -263,6 +259,8 @@ class Seasons(Shop):
             if fields:
                 c.execute("INSERT OR REPLACE INTO season_preferences VALUES(?,?,?,?,?,?)",(g,m,*p.values()))
             return p
+        if not fields:
+            return await self.read(write)
         return await self.tx(write)
 
     async def rank(self,user,metric,key=None,page=0,now=None):

@@ -80,7 +80,9 @@ class ActivityStats(commands.Cog):
 
     async def cog_load(self):
         await self.ledger.load()
-        await self.ledger.prune(int(time.time()))
+        now = int(time.time())
+        await self.ledger.prune(now)
+        self.last_prune = now
         self.heartbeat.start()
 
     async def cog_unload(self):

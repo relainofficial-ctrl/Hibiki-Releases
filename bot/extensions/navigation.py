@@ -54,12 +54,7 @@ async def menu(i,help_mode=False):
     async def open_command(j,name):
         if name not in options:
             return await private(j,"メニューを開き直してください。")
-        if name not in await available(j.client):
-            return await private(j,"現在利用できません。メニューを開き直してください。")
-        cmd=commands[name]
-        if not await cmd._check_can_run(j):
-            return await private(j,"利用できません。")
-        from bot.panels import open_private
+        # open_private acknowledges first, then checks current flags and permissions.
         await open_private(j,name,parent="menu")
     view=Controls(i.user.id)
     view.select("その他の機能",options,open_command,0)

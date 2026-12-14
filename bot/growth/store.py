@@ -96,7 +96,7 @@ class GrowthStore:
         def read(c):
             args = (c, self.guild, str(user))
             return load(*args), score(*args, ""), score(*args, season), season
-        return await self.tx(read)
+        return await self.db.read_snapshot(read)
 
     async def change(self, user, revision, *, manual=False):
         def write(c):
@@ -115,7 +115,7 @@ class GrowthStore:
         return await self.tx(write)
 
     async def history(self, user, page=0):
-        return await self.tx(lambda c: c.execute("""SELECT stamp,first_cycle,last_cycle,automatic,remaining
+        return await self.db.read_snapshot(lambda c: c.execute("""SELECT stamp,first_cycle,last_cycle,automatic,remaining
             FROM xp_history WHERE guild=? AND member=? ORDER BY id DESC LIMIT 6 OFFSET ?""",
             (self.guild, str(user), page*5)).fetchall())
 
@@ -138,7 +138,7 @@ class GrowthStore:
             entries = [(int(m), int(v), rank) for m, v, rank, pos, _ in rows
                        if page*size < pos <= (page+1)*size]
             return entries, mine, rows[0][4] if rows else 0
-        return await self.tx(read)
+        return await self.db.read_snapshot(read)
 
     async def settings(self, user, *, mode=None, destination=None):
         if mode is not None and mode not in ("off", "level", "prestige", "both"):
@@ -152,6 +152,8 @@ class GrowthStore:
             values = (mode or previous[0], destination or previous[1])
             c.execute("INSERT OR REPLACE INTO xp_notifications VALUES(?,?,?,?)", (*args, *values))
             return values
+        if mode is None and destination is None:
+            return await self.db.read_snapshot(write)
         return await self.tx(write)
 
     async def configure(self, revision, enabled, message, voice):
@@ -172,4 +174,4 @@ class GrowthStore:
             errors = c.execute("""SELECT error,attempts,stamp FROM xp_ledger WHERE guild=?
                                 AND state='error' ORDER BY stamp DESC LIMIT 3""", args).fetchall()
             return config, counts, cycles, errors
-        return await self.tx(read)
+        return await self.db.read_snapshot(read)

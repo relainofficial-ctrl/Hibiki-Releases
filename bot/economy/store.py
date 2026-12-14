@@ -1,9 +1,7 @@
 import asyncio
 import inspect
-import sqlite3
 import time
 from collections import Counter
-from contextlib import closing
 from dataclasses import astuple
 
 from bot.activity.model import local
@@ -98,13 +96,7 @@ class Economy:
         return await asyncio.to_thread(self.db._transaction, fn)
 
     async def read_snapshot(self, fn):
-        # A full audit can take time. Do not reserve SQLite's writer slot.
-        def read():
-            with closing(sqlite3.connect(self.db.path, timeout=5)) as c:
-                c.execute("PRAGMA query_only=ON")
-                c.execute("BEGIN")
-                return fn(c)
-        return await asyncio.to_thread(read)
+        return await self.db.read_snapshot(fn)
 
     async def configure(self, cfg):
         cfg.validate()
@@ -211,6 +203,8 @@ class Economy:
             if public is not None or notify is not None:
                 c.execute("INSERT OR REPLACE INTO coin_preferences VALUES(?,?,?,?)", (*args, visible, notices))
             return allowed and visible, notices
+        if public is None and notify is None:
+            return await self.read_snapshot(read)
         return await self.tx(read)
 
     async def rank(self, user, metric, page=0, size=10, now=None):

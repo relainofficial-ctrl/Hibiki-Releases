@@ -18,6 +18,15 @@ class Database:
                 conn.execute("BEGIN IMMEDIATE")
                 return action(conn, *args)
 
+    async def read_snapshot(self, action, *args):
+        # Read a consistent WAL snapshot without competing for the writer slot.
+        def read():
+            with closing(sqlite3.connect(self.path, timeout=5)) as conn:
+                conn.execute("PRAGMA query_only=ON")
+                conn.execute("BEGIN")
+                return action(conn, *args)
+        return await asyncio.to_thread(read)
+
     async def initialize(self, guild_id, directory=MIGRATIONS):
         await asyncio.to_thread(self._initialize, guild_id, directory)
 

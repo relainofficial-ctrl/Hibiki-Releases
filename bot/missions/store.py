@@ -143,6 +143,23 @@ def pay(c, g, m, kind, rid, now, earned, xp, coins, award, pid=None, slot=None):
     award.after = after
 
 
+def insert_daily(c, g, m, stamp, rid):
+    """Insert one JST receipt, then repair only the contiguous later streak."""
+    day = local(stamp).date()
+    prior = c.execute("SELECT streak FROM daily_receipts WHERE guild=? AND member=? AND day=?",
+                      (g, m, (day-timedelta(days=1)).isoformat())).fetchone()
+    length = (prior[0] if prior else 0) + 1
+    if not c.execute("INSERT OR IGNORE INTO daily_receipts VALUES(?,?,?,?,?,?)",
+                     (g, m, day.isoformat(), stamp, length, rid)).rowcount:
+        return False
+    while True:
+        day += timedelta(days=1)
+        length += 1
+        if not c.execute("UPDATE daily_receipts SET streak=? WHERE guild=? AND member=? AND day=?",
+                         (length, g, m, day.isoformat())).rowcount:
+            return True
+
+
 def streak(c, g, m, today):
     row = c.execute("""SELECT day,streak FROM daily_receipts WHERE guild=? AND member=?
                        ORDER BY day DESC LIMIT 1""", (g, m)).fetchone()
@@ -178,14 +195,21 @@ class MissionStore:
             except Exception as exc:
                 c.execute("ROLLBACK TO claim_request")
                 for pid,slot,requested,earned in requests:
+                    if pid == 0:
+                        start,end = bounds("check",requested)
+                        if c.execute("""SELECT 1 FROM deferred_missions WHERE guild=? AND member=?
+                            AND period=0 AND slot=? AND earned>=? AND earned<? LIMIT 1""",
+                            (self.guild,member,slot,start,end)).fetchone():
+                            continue
                     c.execute("INSERT OR IGNORE INTO deferred_missions VALUES(?,?,?,?,?,?,?)",
                               (self.guild,member,pid,slot,requested,earned,type(exc).__name__))
                 return None,exc
             finally:
                 c.execute("RELEASE claim_request")
             for pid,slot,_,earned in requests:
+                start,end = bounds("check",earned) if pid == 0 else (earned,earned+1)
                 c.execute("""DELETE FROM deferred_missions WHERE guild=? AND member=? AND period=?
-                             AND slot=? AND earned=?""",(self.guild,member,pid,slot,earned))
+                             AND slot=? AND earned>=? AND earned<?""",(self.guild,member,pid,slot,start,end))
             return result,None
         result,exc = await self.tx(guarded)
         if exc:
@@ -218,7 +242,7 @@ class MissionStore:
             count, best = c.execute("SELECT count(*),max(streak) FROM daily_receipts WHERE guild=? AND member=?",
                                     (g, m)).fetchone()
             return config(c, g, "check", now), days, streak(c, g, m, today), best or 0, count
-        return await self.tx(read)
+        return await self.db.read_snapshot(read)
 
     async def checkin(self, user, now, expected=None):
         g, m = self.guild, str(user)
@@ -232,9 +256,7 @@ class MissionStore:
             if not cfg["enabled"] or expected and expected != day:
                 return result, []
             rid = f"missions:{g}:{m}:check:{day}"
-            n = streak(c, g, m, today)+1
-            if not c.execute("INSERT OR IGNORE INTO daily_receipts VALUES(?,?,?,?,?,?)",
-                             (g, m, day, stamp, n, rid)).rowcount:
+            if not insert_daily(c, g, m, stamp, rid):
                 return result, []
             requests.append((0,-1,stamp,stamp))
             pay(c, g, m, "check", rid, stamp, stamp, cfg["xp"], cfg["coins"], result)
@@ -284,7 +306,7 @@ class MissionStore:
                             (self.guild, kind)).fetchone()[0]
             return (config(c, self.guild, kind, now), config(c, self.guild, kind, end),
                     rev, end, templates(c))
-        return await self.tx(read)
+        return await self.db.read_snapshot(read)
 
     async def schedule(self, kind, cfg, admin, revision, now, expected_end=None):
         end = bounds(kind, now)[1]
@@ -316,7 +338,7 @@ class MissionStore:
             errors = c.execute("""SELECT stamp,operation,error FROM mission_errors WHERE guild=?
                                  ORDER BY id DESC LIMIT 3""", (g,)).fetchall()
             return issued, status, errors
-        return await self.tx(read)
+        return await self.db.read_snapshot(read)
 
 
 def validate(kind, cfg, rows):

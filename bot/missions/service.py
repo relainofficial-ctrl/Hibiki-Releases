@@ -77,6 +77,8 @@ class MissionCog(commands.Cog, name="Missions"):
                     daily=excluded.daily,available=excluded.available,destination=excluded.destination""",
                     (*args, *values.values()))
             return values
+        if not kwargs:
+            return await self.store.db.read_snapshot(write)
         return await self.store.tx(write)
 
     async def remind(self, now):
