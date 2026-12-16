@@ -137,6 +137,8 @@ class Publish(unittest.TestCase):
         if os.name=="posix":
             self.assertEqual(self.server.pending.stat().st_mode&0o777,0o640)
         probe="""import os
+from bot.maintenance import Control
+from bot.growth.model import Player,CURVES
 os.environ["HIBIKI_LINK_UID"]="1234"
 from bot.publisher import Publisher
 from bot.db import Database
@@ -146,6 +148,7 @@ p=Publisher(Database(Path(sys.argv[1])),12,Path(sys.argv[2]))
 p.boot()
 from bot.growth.model import CURRENT
 from bot.content import UI
+assert Player().curve==3 and CURVES[3][-1]==70000*60
 assert CURRENT==3 and UI['accent']=='#010203'
 """
         for _ in range(2):

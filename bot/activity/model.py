@@ -3,7 +3,28 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from bot.moderation.rules import normalize, similar
+import unicodedata
+from dataclasses import field
+
+@dataclass(frozen=True)
+class Activity:
+    guild_id:int
+    user_id:int
+    message_id:int
+    channel_id:int
+    stamp:int
+    roles:tuple=()
+    parent_id:int|None=None
+    text:str=field(default="",repr=False,compare=False)
+
+def normalize(text):
+    return unicodedata.normalize("NFKC",text).casefold().strip()
+
+def similar(a,b):
+    if min(len(a),len(b))<6 or min(len(a),len(b))<.8*max(len(a),len(b)):
+        return False
+    overlap=Counter(zip(a,a[1:])) & Counter(zip(b,b[1:]))
+    return 2*sum(overlap.values())>=.8*(len(a)+len(b)-2)
 
 JST = ZoneInfo("Asia/Tokyo")
 PERIODS = {"today": "今日", "7": "過去7日間", "30": "過去30日間",
@@ -92,9 +113,7 @@ class Recent:
         noise = len(text) <= 3 and (not any(c.isalnum() for c in text)
                                   or len(text) > 1 and len(set(text)) == 1)
         reason = ""
-        if not post.valid:
-            reason = "moderation"
-        elif text and any(0 <= stamp - t <= cfg["repeat"] and (s == text or similar(text, s))
+        if text and any(0 <= stamp - t <= cfg["repeat"] and (s == text or similar(text, s))
                           for t, mid, s, _ in q if mid != post.message_id):
             reason = "repeat"
         elif noise and sum(n for t, _, _, n in q if 0 <= stamp - t <= 30) >= cfg["short"] - 1:

@@ -1,6 +1,6 @@
 from bot.content import DATA, UI
 from bisect import bisect_right
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, replace, field
 
 UNIT = 60
 CURRENT = DATA["growth"]["current"]
@@ -15,13 +15,24 @@ def thresholds(target, initial):
 CURVES = {int(k): thresholds(*args) for k,args in DATA["growth"]["curves"].items()}
 
 
+def bind_growth(growth):
+    """Bind the approved definition at boot, including modules imported by maintenance."""
+    global CURRENT
+    curves={int(k): thresholds(*args) for k,args in growth["curves"].items()}
+    if growth["current"] not in curves:
+        raise ValueError("curve")
+    CURVES.clear()
+    CURVES.update(curves)
+    CURRENT=growth["current"]
+
+
 @dataclass(frozen=True)
 class Player:
     progress: int = 0
     prestige: int = 0
     level: int = 1
     automatic: bool = False
-    curve: int = CURRENT
+    curve: int = field(default_factory=lambda: CURRENT)
     revision: int = 0
 
 

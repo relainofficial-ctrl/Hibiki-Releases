@@ -1,7 +1,7 @@
 import discord
 from bot.access import private,authorize
 from bot.permissions import grants
-from bot.analytics.diagnostics import flags
+from bot.health import flags
 from bot.shop.views import Controls
 from .core import card
 
@@ -10,9 +10,8 @@ GROUPS={"プロフィール":("profile","stats"),"レベル・ランキング":(
         "インベントリ":("inventory",),"コレクション":("collection",),"実績・称号":("achievement","title"),
         "シーズン":("season",),"個人設定":("settings","ping")}
 ADMIN_GROUPS={
-    "管理":{"access":"権限設定","members":"メンバー管理","backup":"バックアップ"},
-    "運用":{"system":"システム","operations":"運用・更新","logs":"ログ・履歴","panels":"常設パネル管理"},
-    "安全・分析":{"moderation":"モデレーション","analytics":"活動分析","activity":"活動統計"},
+    "Hibiki":{"access":"権限設定","backup":"バックアップ","activity":"活動報酬設定"},
+    "運用":{"system":"システム","operations":"運用・更新","panels":"常設パネル管理"},
     "育成・報酬":{"growth":"レベル・転生","missions":"ミッション","seasons":"シーズン","achievements":"実績・称号"},
     "経済・装飾":{"economy":"経済","shop":"ショップ・アイテム","profiles":"プロフィール"},
 }
@@ -20,7 +19,7 @@ ADMIN={k:v for group in ADMIN_GROUPS.values() for k,v in group.items()}
 
 
 async def available(bot):
-    store=bot.get_cog("AnalyticsSystem").store
+    store=bot.get_cog("BotHealth").store
     enabled=await store.read_snapshot(lambda c:flags(c,store.guild))
     commands={c.name:c for c in bot.actions.values() if enabled.get(c.name,True)}
     if "profile" in commands:
@@ -55,13 +54,14 @@ async def menu(i,help_mode=False):
         # open_private acknowledges first, then checks current flags and permissions.
         await open_private(j,name,parent="menu")
     view=Controls(i.user.id)
-    view.select("その他の機能",options,open_command,0)
+    if options:
+        view.select("その他の機能",options,open_command,2)
     for n,key in enumerate(MAIN):
         if key not in commands:
             continue
         async def visit(j,k=key):
             await open_private(j,k,parent="menu")
-        view.button(NAMES[key],visit,1+n//3,primary=n==0)
+        view.button(NAMES[key],visit,n//3,primary=n==0)
     for key,name in (("profile","公開プロフィール"),("stats","公開統計")):
         if key not in commands:
             continue
@@ -99,31 +99,10 @@ async def disable_notifications(store,owner):
     await store.tx(change)
 
 
-async def logs(i):
-    s=i.client.get_cog("AnalyticsSystem").store
-    def read(c):
-        events=list(c.execute("SELECT stamp,kind,detail FROM diagnostic_history WHERE guild=? ORDER BY stamp DESC LIMIT 6",(s.guild,)))
-        changes=list(c.execute("SELECT stamp,admin,kind FROM analytics_changes WHERE guild=? ORDER BY stamp DESC LIMIT 5",(s.guild,)))
-        return events,changes
-    await i.response.defer()
-    events,changes=await s.read_snapshot(read)
-    view=Controls(i.user.id,admin="logs")
-    view.section="logs"
-    async def history(j):
-        if not await authorize(j,admin="moderation"):
-            return
-        from bot.moderation.panel import History
-        await History(j.user.id,j.client.get_cog("Moderation"),False).render(j)
-    view.button("検知履歴",history,0)
-    lines=[f"<t:{t}:R>　{k}　{v}" for t,k,v in events]
-    lines+=[f"<t:{t}:R>　分析設定 {k} ・ 管理者 {m}" for t,m,k in changes]
-    await i.edit_original_response(embed=card(i.client,"ログ・履歴","\n".join(lines) or "記録なし"),view=view)
-
-
 async def route(i,key):
     if key not in ADMIN or not await authorize(i,admin=key):
         return
-    if key in ("members","access","backup"):
+    if key in ("access","backup"):
         from .delegation import display
         return await display(i,key)
     from .core import AdminPanel,status
@@ -140,11 +119,6 @@ async def route(i,key):
         from bot.missions.panels import dashboard as missions
         await i.response.defer()
         return await {"activity":activity,"growth":growth,"missions":missions}[key](i,deferred=True)
-    if key=="analytics":
-        from bot.analytics.views import update_overview
-        return await update_overview(i)
-    if key=="logs":
-        return await logs(i)
     if key=="system":
         await i.response.defer()
         view=Controls(i.user.id,admin="system")

@@ -84,7 +84,6 @@ def check_flags(flags):
 class LiveBot(Bot):
     def __init__(self,config,expected_app):
         super().__init__(config)
-        self.moderation_verified=False
         self.expected_app=expected_app
 
     async def setup_hook(self):
@@ -99,13 +98,9 @@ class LiveBot(Bot):
             raise ConfigError("検証BotのAdministrator権限を外してください。")
         missing=[name for name in MINIMUM if not getattr(me.guild_permissions,name)]
         logging.info("サーバー権限不足候補 %s",", ".join(missing) or "なし")
-        if not me.guild_permissions.view_audit_log:
-            logging.info("監査ログの実機検査には追加権限が必要です。")
         if not me.guild_permissions.manage_roles:
             logging.info("装飾ロール同期には追加権限が必要です。")
         await self.load_modules()
-        if not self.get_cog("Moderation").store.config["test"]:
-            raise ConfigError("テストモードの確認に失敗しました。")
         await synchronize(self)
 
     async def on_ready(self):
@@ -114,7 +109,7 @@ class LiveBot(Bot):
             await self.close()
             return
         await super().on_ready()
-        logging.info("Gatewayで対象を認識 ・ 検知のみ ・ 自動更新なし")
+        logging.info("Gatewayで対象を認識 ・ 自動更新なし")
 
     async def on_disconnect(self):
         logging.info("Gateway切断")

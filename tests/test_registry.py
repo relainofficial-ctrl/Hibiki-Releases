@@ -38,7 +38,7 @@ class Registration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.fetch.await_args_list, [call(guild=self.target), call(), call(guild=self.target)])
         self.assertEqual({c.name for c in self.tree.get_commands(guild=self.target)},
                          {"admin", "menu", "help", "ping"})
-        self.assertEqual(len(PANEL_ONLY), 17)
+        self.assertEqual(len(PANEL_ONLY), 16)
         for name in PANEL_ONLY:
             self.assertIsNone(self.tree.get_command(name, guild=self.target))
             self.assertIsNotNone(self.bot.actions[name].binding)

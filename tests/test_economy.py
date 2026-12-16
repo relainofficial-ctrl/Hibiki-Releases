@@ -24,7 +24,7 @@ from bot.economy.service import Currency
 from bot.economy.simulate import MODELS, prices, simulate
 from bot.economy.store import Economy
 from bot.growth.store import GrowthStore
-from bot.moderation.rules import Activity, Hit
+from bot.activity.model import Activity
 
 T = int(datetime(2026, 12, 1, tzinfo=JST).timestamp())
 
@@ -59,8 +59,8 @@ class CurrencyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_activity_events(self):
         self.assertEqual(await self.bank.balance(1), 0)
-        await self.ledger.message(Activity(12, 1, 1, (), 5, T, text="hello"))
-        await self.ledger.message(Activity(12, 1, 2, (Hit("words", 1, 1, ""),), 5, T+80, text="NG"))
+        await self.ledger.message(Activity(12, 1, 1, 5, T, text="hello"))
+        await self.ledger.message(Activity(12, 1, 2, 5, T+1, text="NG"))
         self.ledger.cfg["warmup"] = 0
         await self.ledger.voice({1: Seat(5), 2: Seat(5)}, T)
         await self.ledger.voice({}, T+60)
@@ -300,14 +300,14 @@ class CurrencyTests(unittest.IsolatedAsyncioTestCase):
         await db.initialize(12, old)
         ledger = Ledger(db, 12, Mock())
         xp = GrowthStore(db, 12)
-        await ledger.message(Activity(12, 1, 42, (), 5, T, text="before"))
+        await ledger.message(Activity(12, 1, 42, 5, T, text="before"))
         await xp.process()
         await db.initialize(12)
         await db.initialize(12)
         bank = Economy(db, 12)
         self.assertEqual((await bank.process())[0], 0)
         self.assertEqual((await xp.profile(1, T))[1], 15*60)
-        await ledger.message(Activity(12, 1, 43, (), 5, T+61, text="after"))
+        await ledger.message(Activity(12, 1, 43, 5, T+61, text="after"))
         await bank.process()
         self.assertEqual(await bank.balance(1), 3)
         self.assertEqual((await ledger.stats(1, "all", T+90))["totals"]["messages"], 2)

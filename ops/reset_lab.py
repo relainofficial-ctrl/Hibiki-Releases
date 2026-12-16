@@ -170,7 +170,6 @@ class Lab:
         def run(c):
             check(not c.execute("SELECT 1 FROM sqlite_schema WHERE name='renewal_activity_events'").fetchone(),"already reset")
             check(c.execute("SELECT guild_id FROM guild_settings").fetchall()==[(G,)] and fingerprint(c)==self.before,"stale plan")
-            check(not c.execute("SELECT 1 FROM report_history WHERE state IN ('pending','retry','sending')").fetchone(),"pending report")
             trigger=c.execute("SELECT sql FROM sqlite_schema WHERE name='frozen_snapshot_delete'").fetchone()[0]
             c.execute("DROP TRIGGER frozen_snapshot_delete")
             for k in CLEAR+["analytics_days","analytics_presence"]:

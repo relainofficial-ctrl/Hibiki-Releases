@@ -16,7 +16,7 @@ async def dashboard(i, deferred=False):
     data = await bank(i).overview()
     cfg, w, counts = data["config"], data["wallet"], data["counts"]
     embed = card(i.client, "経済システム", describe(cfg))
-    from bot.analytics.privacy import cash_groups
+    from bot.reward_privacy import cash_groups
     allowed=await cash_groups(i)
     for key,(label,value) in zip(("balance","credit","debit",data["day"],data["day"][:7]),(("流通量", w.balance), ("累計発行", w.earned), ("累計消費", w.spent),
                          ("本日の発行", data["today"]), ("今月の発行", data["month"]))):
@@ -61,7 +61,7 @@ class Admin(Panel):
         await i.response.defer(ephemeral=True, thinking=True)
         data = await bank(i).overview()
         values = data[select.values[0]]
-        from bot.analytics.privacy import cash_groups
+        from bot.reward_privacy import cash_groups
         allowed=await cash_groups(i)
         lines = [f"{day}　＋{number(values[day])} {data['config'].unit}" for day in sorted(values, reverse=True)[:30] if day in allowed]
         await i.edit_original_response(embed=card(i.client, "発行推移 ・ 直近30件", "\n".join(lines) or "データ不足"))

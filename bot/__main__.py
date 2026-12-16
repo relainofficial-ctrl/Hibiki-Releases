@@ -3,6 +3,8 @@ import asyncio
 import logging
 import signal
 import sys
+import os
+from pathlib import Path
 
 import discord
 
@@ -17,6 +19,18 @@ async def run(config):
     if sys.platform != "win32":
         loop.add_signal_handler(signal.SIGTERM, task.cancel)
     try:
+        link=os.getenv("HIBIKI_LINK_UID")
+        if link:
+            from .maintenance import serve
+            uid=int(link)
+            if uid<=0 or uid==os.getuid():
+                raise ValueError("invalid bridge uid")
+            return await serve(Bot,config,uid,Path("/run/hibiki-link/content.sock"),Path("/etc/discord-bot/content_signers"))
+        marker=config.data/"maintenance21/state.json"
+        if marker.exists():
+            import json
+            if json.loads(marker.read_bytes())["stage"]!="running":
+                raise ConfigError("保守中です。中継設定を復旧してください。")
         async with Bot(config) as bot:
             await bot.start(config.token, reconnect=True)
     finally:
@@ -74,7 +88,8 @@ def main():
             asyncio.run(Database(config.data / "bot.sqlite3").initialize(config.guild_id))
             logging.info("設定・DB 初期化完了（認証未確認）")
         else:
-            asyncio.run(run(config))
+            while asyncio.run(run(config)):
+                pass
     except ConfigError as exc:
         print(exc, file=sys.stderr)
         return 2

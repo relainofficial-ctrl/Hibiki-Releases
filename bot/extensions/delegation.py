@@ -21,19 +21,8 @@ async def display(i, key, slot="admin", note=""):
     view = Controls(uid,admin=key)
     if key=="backup":
         body=await asyncio.to_thread(backup_summary,i.client.is_ready())
-    elif key=="members":
-        picker=discord.ui.UserSelect(placeholder="メンバーの権限を確認",row=0)
-        async def inspect(j):
-            member=picker.values[0]
-            if not isinstance(member,discord.Member):
-                return await private(j,"サーバーメンバーを選択してください。")
-            allowed=await grants(j,member)
-            await private(j,f"{member.mention}　管理項目\n{labels(allowed)}")
-        picker.callback=inspect
-        view.add_item(picker)
-        body="メンバーの管理権限を確認できます。"
     else:
-        rid,scopes,rev=(await policy(i)).get(slot,(0,categories() if slot=="admin" else {"moderation"},0))
+        rid,scopes,rev=(await policy(i)).get(slot,(0,categories() if slot=="admin" else set(),0))
         assigned=f"<@&{rid}>" if rid and valid_role(i.guild,rid) else ("削除済み" if rid else "未指定")
         body=f"{note}\n**{SLOTS[slot]}**　{assigned}\n{labels(scopes)}\n変更できるのはサーバーオーナーのみです。"
         for name,title in SLOTS.items():

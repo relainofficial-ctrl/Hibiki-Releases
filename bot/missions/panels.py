@@ -66,7 +66,7 @@ async def dashboard(i, kind="day", *, deferred=False):
     symbol = await unit(i)
     lines = ["現在　"+describe(current, symbol, kind), "次回　"+describe(future, symbol, kind),
              f"次回更新 <t:{end}:R>", "", f"期間内の発行　{issued[0]}件　{reward(issued[1], issued[2], symbol)}"]
-    from bot.analytics.privacy import groups
+    from bot.reward_privacy import groups
     from .model import bounds
     start=bounds(kind,now)[0]
     shown=await groups(i,"SELECT member,1 FROM mission_rewards WHERE guild=? AND kind=? AND stamp>=?",(kind,start),True)

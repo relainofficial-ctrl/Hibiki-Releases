@@ -1,5 +1,13 @@
 import asyncio
 import sqlite3
+from contextvars import ContextVar
+
+# Only the explicit drain coroutine can write past the intake barrier.
+settling = ContextVar("settling", default=None)
+
+class Paused(RuntimeError):
+    pass
+
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
@@ -10,12 +18,15 @@ MIGRATIONS = Path(__file__).with_name("migrations")
 class Database:
     def __init__(self, path: Path):
         self.path = path
+        self.paused = False
 
     def _transaction(self, action, *args):
         with closing(sqlite3.connect(self.path, timeout=5)) as conn:
             conn.execute("PRAGMA foreign_keys=ON")
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
+                if self.paused and settling.get() is not self:
+                    raise Paused("メンテナンス中")
                 return action(conn, *args)
 
     async def read_snapshot(self, action, *args):

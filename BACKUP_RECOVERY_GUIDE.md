@@ -1,3 +1,5 @@
+> 以下は旧版の運用資料です。Beta.17の直接更新には UPDATE24_RESULT.md と MIGRATION_PLAN.md を優先してください。
+
 # バックアップと障害復旧
 
 ## 定期処理
@@ -34,7 +36,6 @@ sudo -u discordupdate ln -s /opt/discord-bot/releases/対象版 /opt/discord-bot
 sudo -u discordupdate mv -T /opt/discord-bot/current.restore /opt/discord-bot/current
 ```
 
-6. 起動後にサーバーID、DB検査、経験値と通貨の台帳、報酬受取、ロール同期、シーズン配布、定期レポートの送信済み識別子を確認します。過去のDBに戻すと外部に送信済みの通知や付与イベントが再処理される可能性があります。状態照合完了までタイマーを再開しません。
 
 旧版の既存DBを初回移行する場合は、元サービスを停止する作業の許可を別途得てから一貫したコピーを作り、元データを保全します。新規配備で作成した空DBを上書きせず、上記の新しい世代にコピーし、複製側でのみ移行を確認してください。
 

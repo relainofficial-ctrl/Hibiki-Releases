@@ -65,6 +65,7 @@ PYTHONPATH=. "$RUNNER_TEMP/hb-venv/bin/python" ci/transport.py "$d"
 sudo systemctl restart hibiki-ci
 wait_socket
 PYTHONPATH=. "$RUNNER_TEMP/hb-venv/bin/python" ci/transport.py "$d" after
+source ci/rollout24.sh
 sudo systemctl stop hibiki-ci hibiki-ci-sshd
 ssh-agent -k
 

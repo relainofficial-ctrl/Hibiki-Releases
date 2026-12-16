@@ -73,6 +73,8 @@ class Publisher:
         if DATA is not data:
             DATA.clear();DATA.update(data)
             UI.clear();UI.update(data["ui"])
+        from .growth.model import bind_growth
+        bind_growth(DATA["growth"])
         from .shop import model
         model.ASSETS=self.assets
         install(DATA,images(DATA,self.assets),self.assets)
@@ -108,6 +110,10 @@ class Publisher:
         return {"state":"applied","revision":d["revision"]}
 
     def handle(self,request):
+        if hasattr(self,"operations"):
+            if request.get("op") in ("operations","maintenance"):
+                return self.operations.handle(request)
+            require(not self.operations.paused,"メンテナンス中です")
         if request.get("op")=="publish":
             self.verify_request(request)
             return self.db._transaction(self.publish,request)
@@ -121,6 +127,9 @@ class Publisher:
         d,h=self.db._transaction(read)
         info=dict(guild=self.g,version=VERSION,online=self.ready(),revision=d["revision"],digest=fingerprint(d),
                   pending=self.pending.exists(),history=h,rejected=(self.root/'rejected.json').exists())
+        if info["pending"]:
+            pending=self.pending.read_bytes()
+            info.update(pending_hash=sha(pending),pending_digest=fingerprint(parse(pending)["body"]["definition"]))
         if request["op"]=="read":info.update(definition=d,assets=images(d,self.assets))
         return info
 

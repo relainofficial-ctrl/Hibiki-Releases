@@ -14,6 +14,9 @@ from bot.permissions import grants
 
 
 def card(bot, title, body):
+    # Compact blank lines while preserving Markdown, indentation and explicit fields.
+    if isinstance(body,str) and "```" not in body:
+        body="\n".join(line.rstrip() for line in body.splitlines() if line.strip()) or None
     embed = discord.Embed(title=title, description=body, colour=int(UI["embed"][1:],16))
     return embed
 
@@ -34,7 +37,7 @@ async def status(bot, title="稼働状態"):
         count=len(bot.tree.get_commands(guild=bot.target))
         embed.add_field(name="操作入口",value=f"コマンド {count}件 ・ パネル専用 {len(PANEL_ONLY)}件")
     fields={}
-    app=bot.get_cog("AnalyticsSystem")
+    app=bot.get_cog("BotHealth")
     if app and db=="正常":
         fields=await app.diagnostics.read(bot,title!="管理パネル")
         for key,value in fields.items():
@@ -44,7 +47,7 @@ async def status(bot, title="稼働状態"):
         risky=await panels.risks() if panels and db=="正常" else []
         if risky:
             embed.insert_field_at(0,name="公開ランキングの反映待ち",value=f"{len(risky)}件 ・ 常設パネル管理で再照合してください。",inline=False)
-        if db!="正常" or fields.get("エラー","診断24h 0 ・ 台帳 0")!="診断24h 0 ・ 台帳 0":
+        if db!="正常" or fields.get("エラー","台帳 0")!="台帳 0":
             state,color="エラー",0xF18B96
         elif not bot.is_ready():
             state,color="停止中",0x9EABC3
@@ -93,12 +96,10 @@ class AdminPanel(Panel):
         from .navigation import ADMIN
         if allowed is None:
             allowed=set(ADMIN)
-        if "moderation" in allowed:
-            self.add_item(self.moderation)
         if "system" in allowed:
             self.add_item(self.diagnose)
         from .navigation import ADMIN_GROUPS
-        groups={name:[k for k in items if k in allowed-{"moderation","system"}]
+        groups={name:[k for k in items if k in allowed-{"system"}]
                 for name,items in ADMIN_GROUPS.items()}
         groups={name:items for name,items in groups.items() if items}
         self.group=group if group in groups else next(iter(groups),None)
@@ -127,12 +128,6 @@ class AdminPanel(Panel):
     async def diagnose(self,i,button):
         from .navigation import route
         await route(i,"system")
-
-    @discord.ui.button(label="モデレーション", style=discord.ButtonStyle.secondary)
-    async def moderation(self, interaction, button):
-        from bot.moderation.panel import show
-        if await authorize(interaction,admin="moderation"):
-            await show(interaction)
 
     @discord.ui.button(label="活動統計", style=discord.ButtonStyle.secondary)
     async def activity(self, interaction, button):
@@ -325,7 +320,7 @@ class Settings(Panel):
         async def done(j,save=True):
             await j.response.defer()
             if save:
-                await disable_notifications(j.client.get_cog("AnalyticsSystem").store,self.owner)
+                await disable_notifications(j.client.get_cog("BotHealth").store,self.owner)
                 j.client.get_cog("Profiles").renderer.invalidate(self.owner)
             compact=await j.client.db.compact(j.guild_id,self.owner)
             await j.edit_original_response(content="全通知をOFFにしました。" if save else None,

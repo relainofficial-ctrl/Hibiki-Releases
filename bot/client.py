@@ -10,31 +10,46 @@ from .access import Tree
 from .db import Database
 from .registry import bind_actions, synchronize
 
-EXTENSIONS = ("bot.extensions.core", "bot.moderation.service", "bot.activity.service",
+EXTENSIONS = ("bot.extensions.core", "bot.activity.service",
               "bot.growth.service", "bot.economy.service", "bot.missions.service", "bot.shop.service",
-              "bot.profile.service", "bot.seasons.service", "bot.analytics.service", "bot.panels")
+              "bot.profile.service", "bot.seasons.service", "bot.health", "bot.panels")
 
 
 class Bot(commands.Bot):
     def __init__(self, config):
         super().__init__(command_prefix=(), help_command=None, max_messages=None,
-                         intents=discord.Intents(guilds=True, members=True, moderation=True, voice_states=True,
+                         intents=discord.Intents(guilds=True, members=True, voice_states=True,
                                                  guild_messages=True, message_content=True), tree_cls=Tree,
                          allowed_mentions=discord.AllowedMentions.none())
         self.config = config
-        self.moderation_verified = os.getenv("LIVE_MODERATION_VERIFIED")=="1"
         self.started = time.monotonic()
         self.target = discord.Object(id=config.guild_id)
         self.db = Database(config.data / "bot.sqlite3")
 
+    def dispatch(self, event, /, *args, **kwargs):
+        if getattr(getattr(self,"db",None),"paused",False) and event in {
+            "message","valid_voice","valid_message","voice_state_update",
+            "member_update"
+        }:
+            return
+        return super().dispatch(event,*args,**kwargs)
+
     async def load_modules(self):
         await self.db.initialize(self.target.id)
         import asyncio
+        # The historic SQL files stay byte-identical. Retire collection only on real startup
+        # (or a disposable smoke DB), after the updater has compared both stores.
+        def retire(c):
+            for name in ("analytics_inventory_insert","analytics_inventory_update"):
+                c.execute("DROP TRIGGER IF EXISTS "+name)
+        await asyncio.to_thread(self.db._transaction,retire)
         if os.getenv("HIBIKI_LINK_UID") or (self.db.path.parent/"publication").is_dir():
             from pathlib import Path
             from .publisher import Publisher
             self.publisher=Publisher(self.db,self.target.id,Path("/etc/discord-bot/content_signers"))
             self.publisher.ready=self.is_ready
+            if hasattr(self,"operations"):
+                self.publisher.operations=self.operations
             await asyncio.to_thread(self.publisher.boot)
         else:
             from .manager import activate

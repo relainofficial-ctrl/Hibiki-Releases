@@ -28,7 +28,6 @@ def state(c):
 def review(c,g):
     check(c.execute("SELECT guild_id FROM guild_settings").fetchall()==[(g,)],"guild mismatch")
     check(not c.execute("SELECT 1 FROM sqlite_schema WHERE name=?",(MARK,)).fetchone(),"already executed")
-    check(not c.execute("SELECT 1 FROM report_history WHERE state IN ('pending','retry','sending')").fetchone(),"pending report")
     check(c.execute("SELECT sql FROM sqlite_schema WHERE name='frozen_snapshot_delete'").fetchone()==(GUARD,),"unexpected trigger")
     for table in TABLES:
         if any(row[1]=="guild" for row in c.execute(f'PRAGMA table_info("{table}")')):

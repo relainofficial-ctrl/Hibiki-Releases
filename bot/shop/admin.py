@@ -74,7 +74,7 @@ async def dashboard(i,page=0):
     view.nested=False
     items,_,_,rev,cfg,unit = await store.data(owner)
     orders,paid,count,issued,drops,errors,roles = await store.overview()
-    from bot.analytics.privacy import groups
+    from bot.reward_privacy import groups
     allowed=await groups(i,'SELECT member,-1 FROM shop_orders WHERE guild=? UNION ALL SELECT member,-2 FROM salvage_history WHERE guild=? UNION ALL SELECT member,rarity FROM drop_history WHERE guild=?',
                          (str(i.guild_id),str(i.guild_id)),money=True)
     pages = (len(items)+19)//20

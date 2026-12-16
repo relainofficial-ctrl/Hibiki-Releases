@@ -76,7 +76,7 @@ async def dashboard(i,page=0,achievements=False):
         if (key=="profile")==achievements:
             continue
         view.button(name+(" ON" if cfg[key] else " OFF"),flip(key,name),2)
-    from bot.analytics.privacy import groups
+    from bot.reward_privacy import groups
     allowed=await groups(i,"SELECT member,1 FROM achievement_history WHERE guild=? UNION ALL SELECT member,2 FROM equipped_title WHERE guild=?",(store.g,))
     body = (f"対象 {total:,} 人　実績達成率 {done/max(1,total*len(keys)):.1%}　称号装備率 {equipped/max(1,total):.1%}\n"
             f"描画エラー {errors} 件　直近 {last or 'なし'}　実績保留 {failed} 件\n\n"

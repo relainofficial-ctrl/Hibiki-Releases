@@ -95,7 +95,7 @@ def canvas(data):
 
 
 def panel(d,box):
-    d.rounded_rectangle(box,30,fill="#182338",outline="#2B3B54",width=2)
+    d.rounded_rectangle(box,30,fill=UI["card"])
 
 
 def render(data,raw=None):
@@ -119,6 +119,8 @@ def render(data,raw=None):
     if detail:
         for n,(name,value) in enumerate(data["metrics"][:6]):
             y=340+n*85
+            if n%2:
+                d.rounded_rectangle((90,y-41,1510,y+41),16,fill=UI["card"])
             label(d,110,y,name,70,MUTED,650)
             label(d,1490,y,value,73,WHITE,695,True,"rm")
         if not data["metrics"]:
@@ -129,7 +131,7 @@ def render(data,raw=None):
             im.paste(crest,(108,311),crest)
             label(d,238,367,f"Lv.{data['level']}",110,WHITE,460,True)
             label(d,1490,366,data["remaining"],81,WHITE,777,True,"rm")
-            d.rounded_rectangle((110,449,1490,505),23,fill="#3E506B")
+            d.rounded_rectangle((110,449,1490,505),23,fill=UI["card"])
             span=int(1380*data["ratio"])
             if span:
                 d.rounded_rectangle((110,449,110+max(6,span),505),min(23,span//2),fill=accent)
@@ -137,7 +139,7 @@ def render(data,raw=None):
         for index,(name,value) in enumerate(cells[:2]):
             x=110+index*712
             label(d,x,600,name,70,MUTED,670)
-            label(d,x,722,value,111,WHITE,670,True)
+            label(d,x,722,value,111,UI["mint"] if name=="所持通貨" else WHITE,670,True)
         if not cells and "level" not in data:
             label(d,110,540,"統計は非表示です",80,WHITE,1350,True)
     return encode(im)

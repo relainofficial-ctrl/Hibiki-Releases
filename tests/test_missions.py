@@ -22,7 +22,7 @@ from bot.missions.panels import Admin, Edit, Confirm
 from bot.missions.service import MissionCog
 from bot.missions.simulate import catalogue, expected, simulate
 from bot.missions.store import MissionStore, Paused, validate
-from bot.moderation.rules import Activity
+from bot.activity.model import Activity
 
 T = int(datetime(2026, 6, 1, tzinfo=JST).timestamp())
 DAY = 86400
@@ -289,7 +289,7 @@ class Missions(unittest.IsolatedAsyncioTestCase):
         db = Database(self.path/"before.db")
         await db.initialize(12, old)
         ledger = Ledger(db, 12, Mock())
-        await ledger.message(Activity(12, 1, 1, (), 5, T, text="before"))
+        await ledger.message(Activity(12, 1, 1, 5, T, text="before"))
         await GrowthStore(db, 12).process()
         await Economy(db, 12).process()
         await db.initialize(12)
@@ -298,6 +298,6 @@ class Missions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await s.process())[0], 0)
         self.assertEqual(await Economy(db, 12).balance(1), 3)
         self.assertEqual((await GrowthStore(db, 12).profile(1, T))[1], 900)
-        await ledger.message(Activity(12, 1, 2, (), 5, T+70, text="after"))
+        await ledger.message(Activity(12, 1, 2, 5, T+70, text="after"))
         self.assertEqual((await s.process())[0], 1)
         self.assertEqual((await s.board(1, "day", T+70))[3][0][2], 1)

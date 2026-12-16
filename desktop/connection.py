@@ -19,10 +19,17 @@ def profile(path):
 
 def execute(tool,args,stdin):
     path=Path(os.environ["SystemRoot"])/'System32'/'OpenSSH'/(tool+'.exe')
+    if tool in ("ssh","ssh-keygen"):
+        role,flag=("接続","-i") if tool=="ssh" else ("承認","-f")
+        key=Path(args[args.index(flag)+1]).read_text(encoding="ascii").strip()
+        keys=execute("ssh-add",["-L"],b"").decode("utf8","replace").splitlines()
+        require(any(" ".join(x.split()[:2])==key for x in keys),role+"鍵が未登録です。PowerShell の ssh-add で鍵を登録し、求められた場合だけ入力してください。")
     try:
         proc=subprocess.run([str(path),*args],input=stdin,capture_output=True,timeout=65,creationflags=subprocess.CREATE_NO_WINDOW)
     except (OSError,subprocess.TimeoutExpired):
         raise ValueError("接続または署名に失敗しました。公開履歴を再取得してください。")
+    if tool=="ssh-add" and proc.returncode:
+        raise ValueError("SSH エージェントと登録鍵を確認してください。PowerShell で ssh-add を使用します。")
     require(proc.returncode==0,"SSH接続・ホスト鍵・エージェントを確認してください。" if tool=="ssh" else "承認用の鍵をSSHエージェントで確認してください。")
     return proc.stdout
 
@@ -33,7 +40,7 @@ def call(p,request):
         known.write_text("hibiki-pinned "+p["host_key"]+"\n",encoding="ascii")
         access=folder/'access.pub'
         access.write_text(p["access_key"]+"\n",encoding="ascii")
-        if request["op"]=="publish":
+        if request["op"] in ("publish","maintenance","rollout"):
             key=folder/'approval.pub'
             key.write_text(p["approval_key"]+"\n",encoding="ascii")
             signature=execute("ssh-keygen",["-Y","sign","-f",str(key),"-n",NS],signing_bytes(request["body"]))

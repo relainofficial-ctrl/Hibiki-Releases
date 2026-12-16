@@ -118,7 +118,7 @@ def recover(l):
     finish(l)
 
 
-def apply(l,meta,raw,now,cfg=None):
+def apply(l,meta,raw,now,cfg=None,observe=None):
     validate(raw,meta)
     tag=meta["version"]
     old=l.target(l.current)
@@ -128,7 +128,10 @@ def apply(l,meta,raw,now,cfg=None):
     space(l.state,size*5+64*1024**2)
     space(l.app,800*1024**2)
     check(not l.journal.exists(),"maintenance")
+    marker=store/"maintenance21/state.json"
+    check(not marker.exists() or read(marker)["stage"]=="running","maintenance")
     before=snapshot(l,"before",now)
+    if observe:observe("prepare",before)
     app=l.releases/tag
     if app.exists():
         check(app.is_dir() and not app.is_symlink() and app.resolve()==app,"unsafe-path")
@@ -140,16 +143,21 @@ def apply(l,meta,raw,now,cfg=None):
         check(preferences(l)==cfg and eligible(cfg,tag,int(time.time())),"conflict")
     txn=dict(old=old.name,store=store.name,new=tag,guild=verify(before)["guild"])
     try:
+        if observe:observe("stop")
         handshake(l,txn,"stop")
+        check(not marker.exists() or read(marker)["stage"]=="running","maintenance")
         final=snapshot(l,"final",int(time.time()))
+        if observe:observe("restore",final)
         dest=l.stores/uuid.uuid4().hex
         dest.mkdir(mode=0o770)
+        dest.chmod(0o770)
         check(not (store/"publication"/"pending.json").exists(),"content-pending")
         guild=clone(final/DB,dest/DB)
         copy_publication(final/"assets",dest)
         check(txn["guild"]==guild,"wrong-db")
         migrate(app,dest,guild)
         smoke(l,app,dest,guild)
+        if observe:observe("probe",final,dest)
         l.point(l.live,dest)
         l.point(l.current,app)
         handshake(l,txn,"probe")

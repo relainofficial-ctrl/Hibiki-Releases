@@ -20,6 +20,9 @@ async def private(interaction, text):
 
 
 async def authorize(interaction, *, admin=False, owner=None):
+    if getattr(getattr(interaction.client, "db", None), "paused", False) is True:
+        await private(interaction, "メンテナンス中です。再開後にお試しください。")
+        return False
     if interaction.guild_id != interaction.client.config.guild_id:
         await private(interaction, "このサーバーでは利用できません。")
     elif owner is not None and interaction.user.id != owner:

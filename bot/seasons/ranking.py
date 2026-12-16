@@ -49,17 +49,18 @@ def scores(c,g,s,now,metrics=METRICS):
     for monthly,keys in [(False,("messages","vc")),(True,("messages_month","vc_month","days"))]:
         if not set(keys).intersection(metrics):
             continue
-        totals = [dict() for _ in keys]
-        sql = """SELECT member,sum(eligible),sum(active),
-            count(DISTINCT CASE WHEN eligible>0 OR active>0 THEN (hour_utc+32400)/86400 END)
-            FROM activity_hours WHERE guild=?"""
+        fields = dict(zip(keys,("sum(eligible)", "sum(active)",
+                        "count(DISTINCT CASE WHEN eligible>0 OR active>0 THEN (hour_utc+32400)/86400 END)")))
+        selected = [key for key in keys if key in metrics]
+        sql = "SELECT member," + ",".join(fields[key] for key in selected) + " FROM activity_hours WHERE guild=?"
         if monthly:
             sql += " AND hour_utc>=? AND hour_utc<?"
-        for m,*values in query(sql+" GROUP BY member",*((s.start,s.end) if monthly else ())):
-            for dest,value in zip(totals,values):
+        for key in selected:
+            data[key] = ({},1)
+        for member,*values in query(sql+" GROUP BY member",*((s.start,s.end) if monthly else ())):
+            for key,value in zip(selected,values):
                 if value:
-                    dest[m] = value
-        data.update({k:(dest,1) for k,dest in zip(keys,totals)})
+                    data[key][0][member]=value
     if {"achievements","completion"}.intersection(metrics):
         total = query("SELECT count(*) FROM achievement_master WHERE guild=?").fetchone()[0]
         counts = dict(query("SELECT member,count(*) FROM achievement_history WHERE guild=? GROUP BY member"))
@@ -73,6 +74,7 @@ def scores(c,g,s,now,metrics=METRICS):
         targets = {"collection":set(items),"limited":{k for k,x in items.items() if x.season==s.key},
                    "available":{k for k,x in items.items() if k in drops or (selling and x.on_sale(now))}}
         # Daily candidates count throughout their rotation, not just the six displayed today.
+        targets = {k:v for k,v in targets.items() if k in metrics}
         counts = {key:Counter() for key in targets}
         for m,code in query("SELECT member,code FROM discoveries WHERE guild=?"):
             for key,ids in targets.items():
@@ -205,22 +207,46 @@ def board(c,g,s,metric,m,page,now):
     visible = visibility(c,g)
     data = scores(c,g,s,now,[metric])
     values = public_scores(data,metric,visible)
-    rows = [(u,values[u],data[metric][1],p) for u,p in places(values).items()]
-    mine = previous = gap = None
+    pages = max(1,(len(values)+9)//10)
+    page = min(pages-1,max(0,page))
+    start = page*10
+    denom = data[metric][1]
     unit = currency(c,g).unit
-    for index,(uid,v,d,pos) in enumerate(rows):
-        if uid!=m:
-            continue
-        mine = pos
-        higher = next((r[1] for r in reversed(rows[:index]) if r[1]>v),None)
+    def fmt(v):
+        return format_score(metric,v,denom,unit)
+    # Only retain the nearest end of the public board for shallow pages.
+    from heapq import nsmallest,nlargest
+    end=min(start+10,len(values))
+    order=lambda uid:(-values[uid],uid)
+    if end*5<len(values):
+        ids=nsmallest(end,values,key=order)[start:]
+    elif (len(values)-start)*5<len(values):
+        ids=nlargest(len(values)-start,values,key=order)[::-1][:10]
+    else:
+        ids=sorted(values,key=order)[start:end]
+    rows=[]
+    for i,uid in enumerate(ids):
+        v=values[uid]
+        if not i:
+            pos=1+sum(x>v for x in values.values()) if start else 1
+        elif v!=values[ids[i-1]]:
+            pos=start+i+1
+        rows.append((uid,fmt(v),pos))
+    mine=previous=gap=own=None
+    if m in values:
+        val=values[m]
+        own=fmt(val)
+        mine=1
+        higher=None
+        for v in values.values():
+            if v>val:
+                mine+=1
+                if higher is None or v<higher:
+                    higher=v
         if higher is not None:
-            gap = format_score(metric,higher-v,d,unit)
-        old = c.execute("""SELECT place FROM season_snapshot WHERE guild=? AND metric=? AND member=?
+            gap=fmt(higher-val)
+        old=c.execute("""SELECT place FROM season_snapshot WHERE guild=? AND metric=? AND member=?
             AND season=(SELECT max(season) FROM season_final WHERE guild=? AND season<?)""",
             (g,metric,m,g,s.key)).fetchone()
-        previous = old[0] if old else None
-        break
-    pages = max(1,(len(rows)+9)//10)
-    page = min(pages-1,max(0,page))
-    return Result([(uid,format_score(metric,v,d,unit),pos) for uid,v,d,pos in rows[page*10:page*10+10]],
-                  mine,previous,gap,pages,page,format_score(metric,values[m],data[metric][1],unit) if mine else None)
+        previous=old[0] if old else None
+    return Result(rows,mine,previous,gap,pages,page,own)

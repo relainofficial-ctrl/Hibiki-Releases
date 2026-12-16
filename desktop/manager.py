@@ -1,4 +1,4 @@
-"""Hibiki Manager 0.3.0"""
+"""Hibiki Manager 0.7.0"""
 import sys
 if __name__=="__main__":sys.modules["manager"]=sys.modules[__name__]
 import sys, os, tempfile, re
@@ -57,6 +57,23 @@ QTabBar::tab {padding:9px 16px;color:#54637a;border-bottom:2px solid #e4e8f0}
 QTabBar::tab:selected {color:#5844c9;border-bottom:3px solid #6354CE;font-weight:bold}
 QSplitter::handle {background:transparent}
 """
+def guidance(e):
+    if isinstance(e,PermissionError):
+        return "保存先に書き込めません。ファイルを閉じ、書込み可能なフォルダーを選んでください。"
+    if isinstance(e,OSError):
+        return "ファイルの読書きに失敗しました。保存先と空き容量を確認してください。"
+    if isinstance(e,UnicodeError):
+        return "文字コードを読み取れません。UTF-8 で保存したファイルを選択してください。"
+    if not isinstance(e,ValueError):
+        return "処理に失敗しました。下書きを再読込し、変更履歴を確認してください。"
+    message=str(e)[:280]
+    advice={"curve slope":"必要XPを増やすか初期係数を下げてください。",
+            "published curve":"公開済み曲線は変更できません。育成・経済から新しい曲線を保存してください。",
+            "rate conflict":"活動単価が競合しています。Bot側の設定と採用版を照合してください。",
+            "stale revision":"基準版が古いため、採用版を再取得してから編集してください。",
+            "BOT_UNAVAILABLE":"Botが応答しません。運用管理から状態を再取得してください。"}
+    return advice.get(message,message or "入力内容を確認してください。")
+
 def label(text="",kind="",wrap=False):
     w=QLabel(text);w.setTextFormat(Qt.TextFormat.PlainText);w.setObjectName(kind);w.setWordWrap(wrap)
     return w
@@ -158,8 +175,9 @@ class Preview(QFrame):
     def show_row(self,x):
         size=min(236,max(180,self.width()-30))
         self.pic.setPixmap(artwork(path_for(self.ws,x["asset"]),size,130))
-        self.title.setText(x["name"]);self.title.setToolTip(x["name"])
-        self.tier.setText(model.RARITY_JA[x["rarity"]])
+        self.title.setText(self.title.fontMetrics().elidedText(x["icon"]+"  "+x["name"],Qt.TextElideMode.ElideRight,size));self.title.setToolTip(x["name"])
+        self.pic.setToolTip(x["description"])
+        self.tier.setText(model.RARITY_JA[x["rarity"]]+(f'  −{x["discount"]}%' if x["discount"] else ""))
         self.tier.setStyleSheet(f'color:#{model.COLORS[x["rarity"]]:06x};')
         self.cost.setText(price(x));self.cost.setStyleSheet("font-size:18px;font-weight:bold;color:#93ead8")
 
@@ -271,7 +289,7 @@ class Editor(QDialog):
             if self.create:self.ws.edit({},x,commit)
             else:self.ws.edit({x["code"]:{k:x[k] for k in FIELDS}},commit=commit)
         except Exception as e:
-            self.msg.setText(str(e)[:180]);self.msg.show();self.save_btn.setEnabled(False);return False
+            self.msg.setText(guidance(e)[:180]);self.msg.show();self.save_btn.setEnabled(False);return False
         self.msg.hide();self.save_btn.setEnabled(True);self.result_code=x["code"]
         return True
 
@@ -282,14 +300,16 @@ class Editor(QDialog):
 class Bulk(QDialog):
     def __init__(self,parent,codes):
         super().__init__(parent);self.ws=parent.ws;self.codes=codes
-        self.setWindowTitle("一括編集");self.resize(510,340)
+        self.setWindowTitle("一括編集" if len(codes)>1 else "商品設定");self.resize(510,340)
         l=QVBoxLayout(self);l.setContentsMargins(22,22,22,22);l.setSpacing(13)
-        l.addWidget(label(f"{len(codes)} 件を一括編集","title"))
+        l.addWidget(label(f"{len(codes)} 件を一括編集" if len(codes)>1 else "商品設定","title"))
         self.fields=combo({k:FIELDS[k] for k in ("discount","price","salvage","selling","recyclable","droppable","retired","level","prestige","rarity","shop")})
+        self.fields.addItem("価格を増減（%）","percent")
         self.val=QStackedWidget()
         self.widgets={}
         for k in [self.fields.itemData(i) for i in range(self.fields.count())]:
-            if k=="shop":w=combo({s:v for s,v in model.SHOPS.items() if s!="limited"})
+            if k=="percent":w=number(100,-90);w.setSuffix(" %")
+            elif k=="shop":w=combo({s:v for s,v in model.SHOPS.items() if s!="limited"})
             elif k=="rarity":w=combo(dict(enumerate(model.RARITY_JA)))
             elif k in ("selling","recyclable","droppable","retired"):w=combo({True:"有効",False:"無効"})
             else:w=number(dict(discount=99,level=100,prestige=10**6).get(k,10**8),int(k in ("price","level")))
@@ -303,15 +323,19 @@ class Bulk(QDialog):
         self.update_diff()
     def update_diff(self):
         k=self.fields.currentData();v=value(self.widgets[k])
+        if k=="percent":
+            self.patches={c:{"price":(self.ws.get(c)["price"]*(100+v)+50)//100} for c in self.codes}
+            self.preview.setPlainText("\n".join(f'{self.ws.get(c)["name"]}　{self.ws.get(c)["price"]:,} → {p["price"]:,} C' for c,p in self.patches.items()))
+            return
         self.patches={code:{k:v} for code in self.codes}
         self.preview.setPlainText("\n".join(f'{self.ws.get(c)["name"]}　{display(k,self.ws.get(c)[k])} → {display(k,v)}' for c in self.codes))
     def apply(self):
         try:self.ws.edit(self.patches)
-        except Exception as e:QMessageBox.warning(self,"変更できません",str(e));return
+        except Exception as e:QMessageBox.warning(self,"変更できません",guidance(e));return
         self.accept()
 
 class Manager(QMainWindow):
-    pages=["アイテム","ショップ","画像素材","変更と出力","保存履歴","コンテンツ設定","接続・公開"]
+    pages=["アイテム","ショップ","画像素材","変更と出力","保存履歴","コンテンツ設定","接続・公開","運用管理","ホーム"]
     def __init__(self,ws):
         super().__init__();self.ws=ws;self.setWindowTitle("Hibiki Manager");self.setWindowIcon(mark("logo"))
         self.resize(1320,830);self.setMinimumSize(1060,680)
@@ -322,18 +346,18 @@ class Manager(QMainWindow):
         h=horizontal(badge);h.addLayout(names);h.addStretch();self.nav.addLayout(h)
         self.nav.addSpacing(4);self.nav.addWidget(label("  コンテンツ","small"))
         self.links=[None]*len(self.pages)
-        for i in (0,1,2,5,3,4,6):
+        for i in (8,0,1,2,5,3,4,6,7):
             s=self.pages[i]
             if i==3:self.nav.addSpacing(4);self.nav.addWidget(label("  更新管理","small"))
             b=button("  "+s,lambda n=i:self.go(n),"nav")
-            b.setIcon(mark(["items","shop","image","change","history","change","shop"][i]));b.setIconSize(QSize(20,20))
+            b.setIcon(mark(["items","shop","image","change","history","change","shop","history","logo"][i]));b.setIconSize(QSize(20,20))
             b.setCheckable(True);self.nav.addWidget(b);self.links[i]=b
         self.nav.addStretch()
         self.bundle=button("星の航路 ＋50",self.import_set)
         self.nav.addWidget(self.bundle)
         self.nav.addWidget(button("定義を読み込む",self.import_file,"quiet"))
         self.nav.addWidget(button("保存先を開く",lambda:os.startfile(str(self.ws.root)),"quiet"))
-        self.nav.addSpacing(4);self.nav.addWidget(label("  Manager  •  v0.3.0","small"))
+        self.nav.addSpacing(4)
         content,layout=box(True,"page",23,17);l.addWidget(content,1)
         self.title=label("","title");self.num=label("","tag");self.valid=label("","ok")
         self.save_top=button("下書きを保存",self.save)
@@ -346,6 +370,10 @@ class Manager(QMainWindow):
         from studio19 import Forms,Link
         self.forms=Forms(self);self.link=Link(self)
         self.stack.addWidget(self.forms);self.stack.addWidget(self.link)
+        from operations import Operations
+        self.ops=Operations(self);self.stack.addWidget(self.ops)
+        from home23 import Home
+        self.home=Home(self);self.stack.addWidget(self.home)
         self.idx=-1;self.go(0)
         if ws.error:QTimer.singleShot(100,lambda:QMessageBox.warning(self,"下書き",ws.error))
     def import_set(self):
@@ -360,7 +388,7 @@ class Manager(QMainWindow):
         except Exception as e:return self.warn(e)
         self.go(0);self.search.setText("voyage_")
     def closeEvent(self,event):
-        if self.link.job:event.ignore()
+        if self.link.job or self.ops.job:event.ignore()
         else:super().closeEvent(event)
 
     def resizeEvent(self,event):
@@ -376,11 +404,13 @@ class Manager(QMainWindow):
         self.rare=combo({None:"全レアリティ",**dict(enumerate(model.RARITY_JA))})
         self.sort=combo({"base":"登録順","name":"名前順","price":"価格の安い順","high":"価格の高い順","rarity":"レアリティ順"})
         self.add_btn=button("＋  新規作成",lambda:self.editor("new"),"primary")
+        from batch23 import batch
+        self.series=button("一括作成",lambda:batch(self,self.idx==1))
         self.bulk=button("一括編集",self.batch)
         self.tabs=QTabBar();self.tabs.setExpanding(False);self.tabs.setDrawBase(False)
         for s in ("すべて","常設","日替わり","期間限定","販売停止"):self.tabs.addTab(s)
         l.addWidget(self.tabs)
-        l.addLayout(horizontal(self.search,self.cat,self.rare,self.sort,self.bulk,self.add_btn))
+        l.addLayout(horizontal(self.search,self.cat,self.rare,self.sort,self.series,self.bulk,self.add_btn))
         split=QSplitter();split.setHandleWidth(14);l.addWidget(split,1)
         panel,pl=box(margin=9,gap=3);split.addWidget(panel)
         self.grid=table(["アイテム","分類","レアリティ","価格","店舗"])
@@ -394,7 +424,8 @@ class Manager(QMainWindow):
         self.grid.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         pl.addWidget(self.grid)
         self.grid.itemSelectionChanged.connect(self.selected)
-        self.grid.itemDoubleClicked.connect(lambda _:self.editor("edit"))
+        self.grid.itemDoubleClicked.connect(lambda item:self.pricing() if item.column()==3 else self.editor("edit"))
+        self.grid.setToolTip("価格をダブルクリックで価格変更。その他の列で詳細編集。")
         pane,d=box(margin=16,gap=10);pane.setFixedWidth(278);split.addWidget(pane)
         split.setCollapsible(0,False);split.setCollapsible(1,False)
         self.preview_type=label("Discord 表示見本","caption")
@@ -412,7 +443,8 @@ class Manager(QMainWindow):
         self.edit_btn=button("編集",lambda:self.editor("edit"),"primary")
         self.clone=button("複製",lambda:self.editor("copy"))
         self.sale=button("販売停止",self.toggle_sale)
-        d.addLayout(horizontal(self.clone,self.edit_btn));d.addWidget(self.sale)
+        self.quick=button("価格変更",self.pricing)
+        d.addLayout(horizontal(self.clone,self.edit_btn));d.addLayout(horizontal(self.quick,self.sale))
         self.search.textChanged.connect(self.refresh)
         for w in (self.cat,self.rare,self.sort,self.tabs):w.currentIndexChanged.connect(self.refresh) if w!=self.tabs else w.currentChanged.connect(self.refresh)
 
@@ -452,12 +484,13 @@ class Manager(QMainWindow):
 
     def go(self,n):
         before=self.idx;self.idx=n
-        self.save_top.setVisible(n not in (5,6))
+        self.save_top.setVisible(n not in (5,6,7,8))
         for i,b in enumerate(self.links):b.setChecked(i==n)
         self.title.setText(self.pages[n]);self.stack.setCurrentIndex(max(0,n-1))
         if n<2:
             self.tabs.setVisible(n==1)
             self.preview_type.setText("ショップ表示見本" if n else "Discord 表示見本")
+            self.series.setText("価格・確率" if n else "一括作成")
             self.add_btn.setText("＋  商品追加" if n else "＋  新規作成")
             if before!=n:
                 self.search.clear();self.cat.setCurrentIndex(0);self.rare.setCurrentIndex(0);self.tabs.setCurrentIndex(0)
@@ -467,12 +500,16 @@ class Manager(QMainWindow):
         elif n==4:self.show_history()
         elif n==5:self.num.setText("8 分野");self.forms.draw()
         elif n==6:self.num.setText("SSH");self.link.refresh()
+        elif n==8:
+            self.num.setText("概要");self.home.timer.start(50)
+        elif n==7:self.num.setText("保守");self.ops.fetch()
         self.summary()
 
     def summary(self):
         self.bundle.setVisible(not any(x["code"].startswith("voyage_") for x in self.ws.items))
         count=sum(1 for _ in self.ws.changes())
-        self.diff_link.setVisible(self.idx!=3)
+        self.diff_link.setVisible(self.idx not in (3,7,8))
+        self.info.setVisible(self.idx!=8)
         self.diff_link.setText(f"変更を確認  {count} 件  →")
         self.info.setText(f'基準版  r{self.ws.base["revision"]}    /    SHA-256  {self.ws.base_hash[:12]}…')
         self.info.setToolTip(self.ws.base_hash)
@@ -526,7 +563,7 @@ class Manager(QMainWindow):
     def selected(self):
         codes=self.codes();self.bulk.setEnabled(len(codes)>1)
         self.bulk.setToolTip("Ctrl または Shift で複数行を選択")
-        for b in (self.edit_btn,self.clone,self.sale):b.setEnabled(len(codes)==1)
+        for b in (self.edit_btn,self.clone,self.sale,self.quick):b.setEnabled(len(codes)==1)
         self.preview.setVisible(len(codes)==1)
         if len(codes)!=1:
             self.id_text.setText(f"{len(codes)} 件選択" if codes else "該当するアイテムはありません")
@@ -547,9 +584,21 @@ class Manager(QMainWindow):
         if action!="new" and len(codes)!=1:return
         dlg=Editor(self,None if action=="new" else self.ws.get(codes[0]),action=="copy")
         if dlg.exec():
-            self.search.clear();self.cat.setCurrentIndex(0);self.rare.setCurrentIndex(0);self.tabs.setCurrentIndex(0)
+            if action!="edit":
+                self.search.clear();self.cat.setCurrentIndex(0);self.rare.setCurrentIndex(0);self.tabs.setCurrentIndex(0)
             if self.idx==1 and self.ws.get(dlg.result_code)["shop"]=="none":self.go(0)
             self.refresh(focus=dlg.result_code);self.summary()
+    def pricing(self):
+        codes=self.codes()
+        if len(codes)!=1:return
+        dlg=Bulk(self,codes)
+        dlg.fields.setCurrentIndex(dlg.fields.findData("price"))
+        for k,w in dlg.widgets.items():
+            if isinstance(w,QSpinBox) and k!="percent":w.setValue(self.ws.get(codes[0])[k])
+        dlg.widgets["price"].selectAll()
+        dlg.widgets["price"].setFocus()
+        if dlg.exec():
+            self.refresh(focus=codes[0]);self.summary()
     def batch(self):
         if Bulk(self,self.codes()).exec():self.go(self.idx)
     def toggle_sale(self):
@@ -558,7 +607,7 @@ class Manager(QMainWindow):
         except Exception as e:return self.warn(e)
         self.refresh(focus=code);self.summary()
     def warn(self,e):
-        QMessageBox.warning(self,"確認してください",str(e)[:280] if isinstance(e,ValueError) and not isinstance(e,(UnicodeError,UnicodeDecodeError)) else "形式またはファイルのアクセス権を確認してください。")
+        QMessageBox.warning(self,"確認してください",guidance(e))
     def save(self):
         if self.idx==5:return self.forms.save()
         try:self.ws.save()
@@ -670,11 +719,26 @@ def main():
             add(w.ws,"2027-01")
             if len(w.ws.items)!=89:return 3
             w.ws.edit({"background_1":{"price":1200}})
-            for i in range(7):w.go(i);app.processEvents()
+            for i in range(9):w.go(i);app.processEvents()
+            w.go(5);w.forms.try_plan()
+            if w.forms.fields[4][2].value()!=74520:return 5
+            if "転生" not in w.forms.forecast.text():return 6
             for i in range(8):w.forms.tabs.setCurrentIndex(i);app.processEvents()
             w.ws.export(root/"test.zip")
+            from secure_copy import save, decrypt
+            import hashlib
+            probe=(root/"test.zip").read_bytes()
+            secret=os.urandom(20).hex()
+            save(root/"test.hbk",secret,[probe],hashlib.sha256(probe).hexdigest())
+            if decrypt(root/"test.hbk",secret)!=hashlib.sha256(probe).hexdigest():return 4
             return 0
-        return app.exec()
+        w.go(8)
+        code=app.exec()
+        if getattr(w,"next_exe",None):
+            import subprocess
+            lock.unlock()
+            subprocess.Popen([str(w.next_exe)],cwd=w.next_exe.parent,env=dict(os.environ,PYINSTALLER_RESET_ENVIRONMENT="1"))
+        return code
     finally:
         lock.unlock()
         if tmp:tmp.cleanup()

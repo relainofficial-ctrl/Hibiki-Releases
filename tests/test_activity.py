@@ -19,15 +19,14 @@ from bot.activity.panel import Dashboard, Edit
 from bot.activity.service import ActivityStats, Report, participants
 from bot.activity.store import Ledger
 from bot.db import Database, MIGRATIONS
-from bot.moderation.rules import Activity, Hit
-from bot.moderation.store import Store
+from bot.activity.model import Activity
 
 T = int(datetime(2026, 12, 1, 0, 0, tzinfo=JST).timestamp())
 PAIR = {1: Seat(5), 2: Seat(5)}
 
 
-def post(mid, offset=0, text="こんにちは", channel=5, roles=(), hits=()):
-    return Activity(12, 1, mid, hits, channel, T+offset, roles, None, text)
+def post(mid, offset=0, text="こんにちは", channel=5, roles=()):
+    return Activity(12, 1, mid, channel, T+offset, roles, None, text)
 
 
 class Statistics(unittest.IsolatedAsyncioTestCase):
@@ -66,15 +65,15 @@ class Statistics(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.totals(channel=6))["invalid"], 1)
         self.assertEqual((await self.totals(channel=6, uid=None))["messages"], 2)
 
-    async def test_repeats_and_moderation(self):
+    async def test_repeats_and_nonretention(self):
         await self.l.message(post(1, 0, "同じ内容を繰り返しますよ"))
         await self.l.message(post(2, 60, "同じ内容を繰り返しますね"))
         await self.l.message(post(3, 61, "同じ内容を繰り返しますよ"))
-        await self.l.message(post(4, 130, "機密の本文", hits=(Hit("words", 1, 1, ""),)))
-        self.assertEqual((await self.totals())["eligible"], 1)
+        await self.l.message(post(4, 130, "機密の本文"))
+        self.assertEqual((await self.totals())["eligible"], 2)
         self.assertNotIn("機密の本文", str(self.query("SELECT * FROM activity_detail")))
         self.assertEqual(self.query("SELECT reason FROM activity_detail ORDER BY stamp"),
-                         [("",), ("repeat",), ("repeat",), ("moderation",)])
+                         [("",), ("repeat",), ("repeat",), ("",)])
 
     async def test_short_conversation(self):
         self.l.cfg["cooldown"] = 0
@@ -226,12 +225,11 @@ class Statistics(unittest.IsolatedAsyncioTestCase):
         db = Database(self.folder / "old.db")
         await db.initialize(12, old)
         await db.compact(12, 1, True)
-        mod = Store(db, 12)
-        await mod.save(0, mod.config, 42)
+        await asyncio.to_thread(db._transaction,lambda c:c.execute("INSERT INTO mod_config VALUES('12',1,'{}')").rowcount)
         await db.initialize(12)
         await db.initialize(12)
         self.assertTrue(await db.compact(12, 1))
-        self.assertEqual(len(await mod.history(True)), 1)
+        self.assertEqual(await db.read_snapshot(lambda c:c.execute("SELECT count(*) FROM mod_config").fetchone()[0]), 1)
         self.assertFalse(await Ledger(db, 12, self.dispatch).visibility(1))
 
     async def test_gateway_recovery(self):

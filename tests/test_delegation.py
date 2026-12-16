@@ -60,11 +60,11 @@ class Delegation(IsolatedAsyncioTestCase):
     async def test_deleted_managed_default_and_duplicate(self):
         for n in (4,12,99):
             with self.assertRaises(ValueError):
-                await change(self.owner,"mod",n,{"moderation"},0)
-        await change(self.owner,"mod",2,{"moderation"},0)
+                await change(self.owner,"mod",n,{"activity"},0)
+        await change(self.owner,"mod",2,{"activity"},0)
         with self.assertRaises(ValueError):
             await change(self.owner,"admin",2,{"system"},0)
-        self.assertTrue(await can(self.i,"moderation"))
+        self.assertTrue(await can(self.i,"activity"))
         del self.roles[2]
         self.assertFalse(await can(self.i,"hub"))
 
@@ -80,10 +80,10 @@ class Delegation(IsolatedAsyncioTestCase):
         self.member.roles=[]
         self.assertFalse(await view.interaction_check(self.i))
         self.member.roles=self.i.user.roles
-        await change(self.owner,"mod",2,{"analytics"},1)
+        await change(self.owner,"mod",2,{"growth"},1)
         for control in (view,form):
             self.assertFalse(await control.interaction_check(self.i))
-        self.assertTrue(await can(self.i,"analytics"))
+        self.assertTrue(await can(self.i,"growth"))
         await change(self.owner,"mod",0,set(),2)
         self.assertFalse(await can(self.i,"hub"))
 
@@ -106,9 +106,9 @@ class Delegation(IsolatedAsyncioTestCase):
             await change(self.owner,"mod",3,{"shop"},0)
 
     async def test_filtered_buttons_and_owner_ui(self):
-        await change(self.owner,"mod",2,{"members"},0)
+        await change(self.owner,"mod",2,{"missions"},0)
         view=AdminPanel(20,await grants(self.i))
-        self.assertEqual([b.label for b in view.children],["メンバー管理","更新"])
+        self.assertEqual([b.label for b in view.children],["ミッション","更新"])
         await route(self.owner,"access")
         panel=self.owner.edit_original_response.await_args.kwargs["view"]
         self.assertTrue(any(isinstance(b,discord.ui.RoleSelect) for b in panel.children))
@@ -160,11 +160,11 @@ class Delegation(IsolatedAsyncioTestCase):
     async def test_admin_bit_requires_explicit_delegation(self):
         self.roles[2].permissions=discord.Permissions(administrator=True)
         self.assertFalse(await can(self.i,"hub"))
-        await change(self.owner,"admin",2,{"operations","analytics"},0)
+        await change(self.owner,"admin",2,{"operations","growth"},0)
         self.assertTrue(await can(self.i,"hub"))
         self.assertFalse(await can(self.i,"access"))
         self.assertFalse(await can(self.i,"panels"))
-        self.assertTrue(await can(self.i,"analytics"))
+        self.assertTrue(await can(self.i,"growth"))
 
     async def test_read_only_and_owner_transfer(self):
         from bot.operations import dashboard

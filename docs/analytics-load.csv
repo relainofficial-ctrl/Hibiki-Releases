@@ -1,4 +1,0 @@
-trial,activity_rows,transactions,analysis_s,concurrent_write_ms,rss_after_MiB
-1,120000,100000,1.118,29.37,66.4
-2,120000,100000,1.004,13.32,67.8
-3,120000,100000,1.1,12.34,70.4

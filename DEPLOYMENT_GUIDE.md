@@ -1,3 +1,5 @@
+> 以下は旧版の運用資料です。Beta.17の直接更新には UPDATE24_RESULT.md と MIGRATION_PLAN.md を優先してください。
+
 # Ubuntu / Debian 配備手順
 
 Hibiki v0.1.0-beta.7。既存サービスから分離し、切替承認までインストールや起動は行いません。Windows検証版が稼働中の場合は [移行計画](MIGRATION_PLAN.md) を優先してください。

@@ -117,6 +117,10 @@ class Missions(Panel):
                 self.remove_item(b)
         self.one.options=choices or [discord.SelectOption(label="個別受取なし",value="none")]
         self.one.disabled=not choices
+        if not choices:
+            self.remove_item(self.one)
+        elif self.one not in self.children:
+            self.add_item(self.one)
         self.all_rewards.disabled=not (choices or self.today)
         self.all_rewards.label=f"一括受取（{len(choices)+bool(self.today)}）"
         if choices or self.today:

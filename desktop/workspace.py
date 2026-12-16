@@ -278,7 +278,7 @@ class Workspace:
             files["bot/shop/assets/"+key+".png"]=self.photo(key)
         if sum(map(len,files.values()))>48*1024**2: raise ValueError("追加素材の合計が48 MBを超えています。")
         hashes={name:digest(value) for name,value in files.items()}
-        files["review/manifest.json"]=pack(dict(manager="0.3.0",base_revision=self.base["revision"],base_sha256=self.base_hash,
+        files["review/manifest.json"]=pack(dict(manager="0.7.0",base_revision=self.base["revision"],base_sha256=self.base_hash,
                                              revision=self.data["revision"],sha256=hashes))
         files["review/notice.txt"]=self.notice().encode("utf-8-sig")
         files["review/changes.json"]=pack([dict(code=x["code"],changes=diff) for x,_,diff in self.changes()])

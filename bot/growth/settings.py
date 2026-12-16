@@ -1,8 +1,9 @@
+from bot.growth import model as growth_model
 import discord
 
 from bot.access import Panel, authorize, failure, private
 from bot.extensions.core import card
-from .model import number, CURVES, CURRENT, UNIT
+from .model import number, CURVES, UNIT
 from .simulate import simulate
 from .views import cog
 
@@ -51,7 +52,7 @@ def rates(enabled, message, voice):
     estimate = f"{days}日" if days else "到達不可"
     return (f"育成 **{'ON' if enabled else 'OFF'}**　・　投稿 {message:,} XP　・　VC {voice:,} XP / 分\n"
             f"標準活動 30件＋120分　{daily:,} XP / 日\n"
-            f"有効時の初回転生目安　{estimate}（{CURVES[CURRENT][-1]//UNIT:,} XP）")
+            f"有効時の初回転生目安　{estimate}（{CURVES[growth_model.CURRENT][-1]//UNIT:,} XP）")
 
 
 async def dashboard(i, *, deferred=False):
@@ -59,7 +60,7 @@ async def dashboard(i, *, deferred=False):
     body = rates(*cfg[1:]) + (f"\n\n処理済 {counts.get('done', 0):,}件　・　待機 {counts.get('pending', 0):,}件"
                              f"　・　停止中の対象外 {counts.get('disabled', 0):,}件\n"
                              f"転生合計 {number(total)}回　・　エラー {counts.get('error', 0):,}件")
-    from bot.analytics.privacy import groups
+    from bot.reward_privacy import groups
     if not await groups(i,"SELECT member,1 FROM xp_players WHERE guild=? AND prestige!='0'"):
         body=body.replace(f"転生合計 {number(total)}回","転生合計 データ不足")
     for error, attempts, stamp in errors:

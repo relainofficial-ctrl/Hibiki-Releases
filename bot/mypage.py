@@ -15,11 +15,10 @@ async def show(i):
     m=str(i.user.id)
     def read(c):
         data=snapshot(c,app.store.g,m,True,False,i.user.display_name,"Hibiki")
-        totals=c.execute("""SELECT coalesce(sum(eligible),0),coalesce(sum(seconds),0),
-            count(DISTINCT CASE WHEN messages>0 OR seconds>0 THEN (hour_utc+32400)/86400 END)
+        totals=c.execute("""SELECT coalesce(sum(eligible),0),coalesce(sum(seconds),0)
             FROM activity_hours WHERE guild=? AND member=?""",(app.store.g,m)).fetchone()
         return data,totals
-    data,(messages,seconds,_)=await app.store.read(read)
+    data,(messages,seconds)=await app.store.read(read)
     enabled=await available(i.client)
     lines=[]
     activity=""
@@ -30,14 +29,14 @@ async def show(i):
         activity=f"有効投稿 **{messages:,}件**　VC **{seconds//3600:,}時間{seconds//60%60:02}分**"
         lines.append(activity)
     view=Controls(i.user.id)
-    for n,key in enumerate(("level","prestige","stats","wallet","achievement","title","profile","edit")):
+    for n,key in enumerate(("profile","edit","stats","level","prestige","wallet","achievement","title")):
         if key!="edit" and key not in enabled:
             continue
         async def visit(j,k=key):
             await open_private(j,k,origin=i.origin,parent="mypage")
-        view.button({"edit":"カード編集","profile":"カード"}.get(key,NAMES.get(key)),visit,n//3,primary=key=="profile")
+        view.button({"edit":"プロフィール編集","profile":"プロフィール"}.get(key,NAMES.get(key)),visit,n//3,primary=key=="profile")
     fallback=card(i.client,i.user.display_name,"\n".join(lines))
-    extra=[f"{k}　**{v}**" for k,v in data["summary"] if k=="今季 / 累計順位"]
+    extra=[f"{k}　**{v}**" for k,v in data["summary"] if k=="今季 / 累計順位" and len(data["summary"])>2]
     e=card(i.client,None,"\n".join(filter(None,[activity,*extra])) or None)
     data["summary"].sort(key=lambda entry:entry[0]!="所持通貨")
     async def plain(j):

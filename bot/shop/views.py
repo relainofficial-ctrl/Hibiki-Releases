@@ -104,7 +104,7 @@ class Browser(Controls):
             else:
                 counts = rates(items,owned)
                 lines.append("　".join(f"{k} {a}/{b} ({a/b:.1%})" for k,(a,b) in counts.items()
-                                       if k in ("全体","限定","常設")))
+                                       if k=="全体"))
                 if self.season in counts:
                     a,b = counts[self.season]
                     lines.append(f"シーズン収集率　{a}/{b}　{a/b:.1%}")
@@ -124,12 +124,15 @@ class Browser(Controls):
         pages = max(1,(len(candidates)+size-1)//size)
         self.page = max(0,min(self.page,pages-1))
         shown = candidates[self.page*size:(self.page+1)*size]
-        if self.mode=="shop":
-            for key,title in (("inventory","所持品"),("collection","図鑑")):
+        enabled={"inventory","collection"}
+        if self.mode!="shop" and cfg["enabled"] and await store.read(lambda c:economy(c,store.g).enabled):
+            enabled.add("shop")
+        for key,title in TITLES.items():
+            if key!=self.mode and key in enabled:
                 async def visit(j,k=key):
                     from bot.panels import open_private
-                    await open_private(j,k,parent="shop")
-                self.button(title,visit,3)
+                    await open_private(j,k,parent=self.mode,origin=getattr(i,"origin",None))
+                self.button(title,visit,3 if self.mode=="shop" else 0)
         states={}
         fallback_lines=[]
         for x in shown:
@@ -172,7 +175,7 @@ class Browser(Controls):
             self.button("前へ",self.turn(-1),row=3 if self.mode=="shop" else 4)
         if self.page+1<pages:
             self.button("次へ",self.turn(1),row=3 if self.mode=="shop" else 4)
-        embed = card(i.client,f"{TITLES[self.mode]}　{self.page+1} / {pages}","\n\n".join(lines))
+        embed = card(i.client,TITLES[self.mode]+(f"　{self.page+1} / {pages}" if pages>1 else ""),"\n\n".join(lines))
         if shown:
             from bot.studio import illustrate,products
             def read(c):
@@ -269,6 +272,8 @@ class Browser(Controls):
                 +(f"（{x.discount}%引）" if x.discount else ""),
                 f"購入条件　Lv.{x.level} 以上　転生 {x.prestige} 回以上",
                 f"分解　{x.salvage:,} {unit}" if x.recyclable and x.salvage else "分解不可"]
+        if x.level<=1 and not x.prestige:
+            text.pop(3)
         if x.starts:
             text.append(f"<t:{x.starts}:f> 〜 <t:{x.ends}:f>　{x.season}")
         if first is not None:

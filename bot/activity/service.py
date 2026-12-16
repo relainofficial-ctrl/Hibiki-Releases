@@ -10,7 +10,7 @@ from discord.ext import commands, tasks
 from bot.access import Panel
 from bot.extensions.core import card
 from .charts import chart
-from .model import PERIODS, Seat
+from .model import PERIODS, Seat, Activity
 from .store import Ledger
 
 
@@ -93,12 +93,22 @@ class ActivityStats(commands.Cog):
             self.heartbeat.cancel()
 
     @commands.Cog.listener()
-    async def on_activity_classified(self, activity):
-        await self.ledger.message(activity)
+    async def on_message(self, message):
+        guild=message.guild
+        if (self.bot.db.paused or guild is None or guild.id!=self.bot.target.id
+                or message.webhook_id is not None or message.author.bot or message.author.id==self.bot.user.id
+                or message.type not in (discord.MessageType.default,discord.MessageType.reply)):
+            return
+        member=guild.get_member(message.author.id)
+        if not member or abs((discord.utils.utcnow()-message.created_at).total_seconds())>30:
+            return
+        await self.ledger.message(Activity(guild.id,member.id,message.id,message.channel.id,
+            int(message.created_at.timestamp()),tuple(r.id for r in member.roles),
+            getattr(message.channel,"parent_id",None),message.content))
 
     async def sample(self, reset=False):
         async with self.gateway_lock:
-            if not self.connected:
+            if getattr(getattr(self.ledger,"db",None),"paused",False) is True or not self.connected:
                 return
             guild = self.bot.get_guild(self.bot.target.id)
             if guild is None or guild.unavailable:

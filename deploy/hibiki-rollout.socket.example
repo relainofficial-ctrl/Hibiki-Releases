@@ -1,0 +1,10 @@
+[Unit]
+ConditionPathExists=/etc/discord-bot/cutover-approved
+[Socket]
+ListenStream=/run/hibiki-rollout.sock
+SocketUser=discordupdate
+SocketGroup=hibiki-link
+SocketMode=0660
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

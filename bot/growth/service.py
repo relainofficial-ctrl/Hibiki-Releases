@@ -29,7 +29,9 @@ class Growth(commands.Cog):
 
     async def cog_unload(self):
         self.worker.cancel()
-        await self.drain(silent=True)
+        # Maintenance owns settlement while the intake barrier is active.
+        if not self.bot.db.paused:
+            await self.drain(silent=True)
 
     @commands.Cog.listener()
     async def on_valid_message(self, event):

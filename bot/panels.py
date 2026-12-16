@@ -18,8 +18,8 @@ from bot.seasons.views import label
 from bot.shop.views import Controls
 from bot.studio import banner
 
-NAMES=UI["actions"]
-PUBLIC=tuple(NAMES)[:-3]
+NAMES={k:v for k,v in UI["actions"].items() if k!="analytics"}
+PUBLIC=tuple(k for k in NAMES if k not in ("admin","status"))
 OLD_MAIN=("mypage","mission","shop","rank","settings")
 MAIN=(*OLD_MAIN[:3],"collection",*OLD_MAIN[3:])
 KINDS={
@@ -33,7 +33,7 @@ KINDS={
     "awards":("実績・称号",("achievement","title")),
     "rank":("ランキング",("rank",)),
     "season":("シーズン",("season",)),
-    "admin":("管理者専用",("admin","status","analytics")),
+    "admin":("管理者専用",("admin","status")),
 }
 
 
@@ -92,7 +92,7 @@ class Records:
             rows=c.execute("""SELECT id,kind,features,design,channel,message,pinned,public,
                 metric,minutes,revision,state,digest,checked FROM permanent_panels
                 WHERE guild=? ORDER BY created,id""",(self.guild,))
-            return {k:Spec(k,t,tuple(json.loads(f)),**json.loads(d),channel=int(ch),message=int(m or 0),
+            return {k:Spec(k,t,(tuple(a for a in json.loads(f) if a in KINDS["admin"][1]) or ("admin",)) if t=="admin" else tuple(json.loads(f)),**json.loads(d),channel=int(ch),message=int(m or 0),
                            pinned=bool(pin),public=bool(pub),metric=metric,minutes=n,revision=r,
                            state=state,digest=h,checked=checked)
                     for k,t,f,d,ch,m,pin,pub,metric,n,r,state,h,checked in rows}
@@ -169,7 +169,7 @@ class Personal:
         pass
 
     async def edit_original_response(self,**kwargs):
-        if self.key not in ("admin","analytics"):
+        if self.key!="admin":
             view=kwargs.get("view") or Controls(self.user.id)
             user_navigation(view,self.key,self.origin,self.parent)
             kwargs["view"]=view
@@ -198,7 +198,7 @@ async def shortcuts(i,origin):
 
 
 async def open_private(i,key,panel=None,origin=None,parent=None):
-    if not await authorize(i,admin={"status":"system","analytics":"analytics","admin":"hub"}.get(key,False)):
+    if not await authorize(i,admin={"status":"system","admin":"hub"}.get(key,False)):
         return
     if panel:
         await i.response.defer(ephemeral=True,thinking=True)

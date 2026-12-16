@@ -1,3 +1,4 @@
+from bot.growth import model as growth_model
 """Offline cohort comparison, using the production template catalogue and scoring."""
 import random
 from datetime import datetime, timedelta
@@ -7,7 +8,7 @@ from bot.content import DATA
 
 MSG, VC = DATA["growth"]["xp"]
 CMSG, CVC = DATA["growth"]["coins"]
-from bot.growth.model import CURVES, CURRENT, UNIT
+from bot.growth.model import CURVES, UNIT
 from .model import COUNTS, DAY_POINTS, KINDS, bounds, defaults, generate
 
 MODELS = [("低活動", 10, 30), ("標準", 30, 120), ("高活動", 60, 240),
@@ -36,7 +37,7 @@ def simulate(messages, minutes, rate, rows):
     quota = {key: 0 for key in KINDS}
     total_xp = total_coins = done = available = paid = budget = 0
     first = None
-    cost = CURVES[CURRENT][-1]//UNIT
+    cost = CURVES[growth_model.CURRENT][-1]//UNIT
     for day in range(1, 366):
         now = int((origin+timedelta(days=day-1)).timestamp())
         total_xp += messages*MSG + minutes*VC + defaults("check")["xp"]

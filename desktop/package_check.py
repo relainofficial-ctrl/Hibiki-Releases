@@ -3,7 +3,7 @@ from pathlib import Path
 from zipfile import ZipFile,ZIP_DEFLATED
 dist=Path(sys.argv[1]).resolve()
 out=Path(sys.argv[2]).resolve()
-zpath=out/'HibikiManager-v0.3.0-windows-x64.zip'
+zpath=out/'HibikiManager-v0.7.0-windows-x64.zip'
 report=[]
 def log(s):
     print(s,flush=True)
@@ -16,7 +16,7 @@ with ZipFile(zpath,'w',ZIP_DEFLATED,compresslevel=4) as z:
         z.write(f,'HibikiManager/'+f.relative_to(dist).as_posix())
     z.write(out/'MANAGER_USER_GUIDE.md','HibikiManager/MANAGER_USER_GUIDE.md')
     z.write(Path(sys.base_prefix,'LICENSE.txt'),'HibikiManager/licenses/Python.txt')
-    for lib in ['PySide6-Essentials','shiboken6','Pillow','emoji','tzdata','pyinstaller']:
+    for lib in ['PySide6-Essentials','shiboken6','Pillow','tzdata','pyinstaller','cryptography','cffi','pycparser']:
         d=im.distribution(lib)
         for p in d.files:
             if '.dist-info/licenses/' in str(p):
@@ -41,6 +41,6 @@ with ZipFile(zpath) as z,tempfile.TemporaryDirectory() as td:
     env['PATH']=os.environ['SystemRoot']+'\\System32'
     result=subprocess.run([str(exe),'--self-test'],cwd=td,timeout=40,env=env,creationflags=subprocess.CREATE_NO_WINDOW)
     assert result.returncode==0,result.returncode
-    log('Extracted EXE self-test PASS exit 0, temporary workspace, 7 screens / 8 tabs, draft + candidate ZIP, isolated PATH')
+    log('Extracted EXE self-test PASS exit 0, temporary workspace, 9 screens / 8 tabs, AES-GCM roundtrip, draft + candidate ZIP, isolated PATH')
 (out/'TEST_RESULTS/windows-package.txt').write_text('\n'.join(report)+'\n',encoding='utf8')
 

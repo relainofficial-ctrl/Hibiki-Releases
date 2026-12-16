@@ -14,6 +14,8 @@ try:
     operations=[]
     def stub(p,req):
         operations.append(req['op'])
+        if req['op']=='rollout_status':return dict(guild='12',seq=0,stage='idle',busy=False)
+        if req['op']=='rollout':return dict(guild='12',seq=1,stage='done',busy=False)
         if req['op']=='publish':
             server.update(req['body']['definition'])
             return {'state':'applied','revision':2}
@@ -33,7 +35,7 @@ try:
         with patch.object(QMessageBox,'question',return_value=QMessageBox.StandardButton.Yes):
             link.send.click()
             wait()
-        assert operations==['read','publish','read'] and case.ws.base['revision']==2
+        assert operations==['read','rollout_status','rollout','publish','status','read'] and case.ws.base['revision']==2
         assert not link.send.isEnabled()
         print('PASS Qt worker, cancel, explicit approval, refresh, adoption and disabled resend. Mock transport.')
 finally:case.doCleanups()

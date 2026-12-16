@@ -84,7 +84,7 @@ class Ranking(Controls):
         own=result.own or ""
         lines=[f"**自分の順位　{mine}**　{own}"]
         if result.gap:
-            lines.append("上位との差　"+result.gap)
+            lines.append("直上との差　"+result.gap)
         if result.previous:
             lines.append(f"前回確定　{result.previous}位　（{result.previous-result.mine:+}）")
         lines.append(label(s))
@@ -96,7 +96,6 @@ class Ranking(Controls):
             cfg=await store(i).read(lambda c:settings(c,store(i).g,s.revision))
             lines.append(f"入賞条件　公開参加・有効{cfg['days']}日・{cfg['minimum']:,} XP")
         leaders=[]
-        listing=[]
         full=[]
         guild=getattr(i,"guild",None)
         for uid,score_text,pos in result.rows:
@@ -106,14 +105,17 @@ class Ranking(Controls):
             leaders.append((pos,member.display_name if member else f"メンバー …{str(uid)[-4:]}",score_text))
 
         name=("実績" if self.metric=="completion" else METRICS[self.metric])+"ランキング"
-        if len(leaders)>1:
-            listing.append(f"{leaders[0][0]}位〜{leaders[-1][0]}位")
         fallback=embed(i,s,name,lines+full)
         self.rewards.disabled=not s.enabled
+        if self.metric not in ("xp","xp_month"):
+            self.remove_item(self.toggle)
+        elif self.toggle not in self.children:
+            self.add_item(self.toggle)
         self.text_mode.disabled=not leaders
         if leaders and not self.plain:
             from bot.studio import illustrate,podium
-            await illustrate(i,embed(i,s,name,lines+listing),self,podium,leaders,fallback=fallback)
+            extent=[f"{leaders[0][0]}位〜{leaders[-1][0]}位"] if leaders[0][0]!=leaders[-1][0] else []
+            await illustrate(i,embed(i,s,name,lines+extent),self,podium,leaders,fallback=fallback)
         else:
             await i.edit_original_response(embed=fallback,view=self,attachments=[])
 

@@ -21,11 +21,7 @@ async def show(i, *, deferred=False):
     ledger = cog.ledger
     embed = card(i.client, "活動統計設定", summary(ledger.cfg))
     status = "接続中" if cog.connected else "接続待ち"
-    from bot.analytics.store import Analytics
-    analytics=getattr(i.client.get_cog("AnalyticsSystem"),"store",None)
-    minimum=(await analytics.config())[1] if isinstance(analytics,Analytics) else float("inf")
-    count=f"{len(ledger.sessions)}人" if len(ledger.sessions)>=minimum else "データ不足"
-    embed.add_field(name="収集状態", value=f"{status}　・　VC集計対象 {count}")
+    embed.add_field(name="活動受付", value=status)
     if ledger.cursor is not None:
         embed.add_field(name="VC最終確認", value=f"<t:{ledger.cursor}:R>")
     edit=i.edit_original_response if deferred else i.response.edit_message

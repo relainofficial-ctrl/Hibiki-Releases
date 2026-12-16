@@ -80,7 +80,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
     async def test_scope(self):
         self.assertEqual(set(self.commands), {"help", "admin", "ping", "settings", "status", "stats",
                                               "level", "prestige", "rank", "wallet", "daily", "mission",
-                                              "shop", "inventory", "collection","profile","achievement","title","season","analytics","menu"})
+                                              "shop", "inventory", "collection","profile","achievement","title","season","menu"})
         self.assertTrue(self.bot.intents.voice_states)
         self.assertEqual(self.bot.tree.get_commands(), [])
         for guild in (None, 13):
@@ -88,7 +88,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await self.bot.tree.interaction_check(self.i))
         self.assertTrue(self.bot.intents.message_content)
         self.assertTrue(self.bot.intents.members)
-        self.assertTrue(self.bot.intents.moderation)
+        self.assertFalse(self.bot.intents.moderation)
 
     async def test_admin_revocation(self):
         for name in ("admin", "status"):
@@ -96,14 +96,13 @@ class Commands(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(cmd.default_permissions)
             self.assertFalse(await cmd._check_can_run(self.i))
         self.i.guild.owner_id = self.i.user.id
-        self.assertIn("v0.1.0-beta.13", str((await self.invoke("status"))["embed"].to_dict()))
+        self.assertIn("v0.1.0-beta.17", str((await self.invoke("status"))["embed"].to_dict()))
         panel = (await self.invoke("admin"))["view"]
         self.assertTrue(await panel.interaction_check(self.i))
-        await panel.children[0].callback(self.i)
-        await panel.children[1].callback(self.i)
-        options = self.i.response.edit_message.await_args.kwargs
-        self.assertIn("テスト中", options["embed"].description)
-        self.assertTrue(options["view"].admin)
+        await panel.diagnose.callback(self.i)
+        options = self.i.edit_original_response.await_args.kwargs
+        self.assertIn("Gateway",str(options["embed"].to_dict()))
+        self.assertEqual(options["view"].admin,"system")
         self.i.guild.owner_id = 99999
         self.assertFalse(await panel.interaction_check(self.i))
 
@@ -340,7 +339,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         self.i.guild.owner_id = 99999
         self.assertFalse(await admin.interaction_check(self.i))
 
-    async def test_dispatched_moderation_verdict(self):
+    async def test_direct_message_reward(self):
         self.bot._connection.user = SimpleNamespace(id=999)
         member = SimpleNamespace(id=44, roles=[], bot=False)
         msg = SimpleNamespace(guild=SimpleNamespace(id=12, get_member=lambda uid: member),
@@ -348,15 +347,11 @@ class Commands(unittest.IsolatedAsyncioTestCase):
                               type=discord.MessageType.default, created_at=discord.utils.utcnow(),
                               id=99, content="discord.gg/unapproved")
         cog = self.bot.get_cog("ActivityStats")
-        moderation = self.bot.get_cog("Moderation")
-        moderation.store.config["test"] = True
-        with patch.object(self.bot, "dispatch") as dispatch:
-            await moderation.on_message(msg)
-            name, activity = dispatch.call_args.args
-            self.assertEqual(name, "activity_classified")
-            await cog.on_activity_classified(activity)
+        self.assertIsNone(self.bot.get_cog("Moderation"))
+        await cog.on_message(msg)
+        await cog.on_message(msg)
         data = await cog.ledger.stats(44, "all", int(msg.created_at.timestamp()))
-        self.assertEqual(data["totals"]["invalid"], 1)
+        self.assertEqual(data["totals"]["eligible"], 1)
 
     async def test_shutdown(self):
         entered = asyncio.Event()

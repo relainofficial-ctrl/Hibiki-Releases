@@ -22,7 +22,7 @@ from bot.growth.settings import Admin, Apply, Rates
 from bot.growth.simulate import MODELS, simulate
 from bot.growth.store import GrowthStore, season_at
 from bot.growth.views import Prestige, Ranking, level_card
-from bot.moderation.rules import Activity
+from bot.activity.model import Activity
 
 T = int(datetime(2026, 12, 1, tzinfo=JST).timestamp())
 COST = 64800 * UNIT
@@ -92,8 +92,8 @@ class Rewards(unittest.IsolatedAsyncioTestCase):
         return await self.store.profile(user, now)
 
     async def test_real_confirmation_bridge(self):
-        await self.ledger.message(Activity(12, 1, 22, (), 5, T, text="こんにちは"))
-        await self.ledger.message(Activity(12, 1, 23, (), 5, T+1, text="了解"))
+        await self.ledger.message(Activity(12, 1, 22, 5, T, text="こんにちは"))
+        await self.ledger.message(Activity(12, 1, 23, 5, T+1, text="了解"))
         self.ledger.cfg["warmup"] = 0
         await self.ledger.voice({1: Seat(4), 2: Seat(4)}, T)
         await self.ledger.voice({}, T+60)
@@ -289,13 +289,13 @@ class Rewards(unittest.IsolatedAsyncioTestCase):
         await db.initialize(12, old)
         ledger = Ledger(db, 12, Mock())
         await ledger.visibility(1, True)
-        await ledger.message(Activity(12, 1, 4, (), 5, T, text="before"))
+        await ledger.message(Activity(12, 1, 4, 5, T, text="before"))
         await db.initialize(12)
         await db.initialize(12)
         store = GrowthStore(db, 12)
         self.assertTrue(await ledger.visibility(1))
         self.assertEqual((await store.process())[0], 0)
-        await ledger.message(Activity(12, 1, 5, (), 5, T+61, text="after"))
+        await ledger.message(Activity(12, 1, 5, 5, T+61, text="after"))
         await store.process()
         self.assertEqual((await store.profile(1, T))[1], 15*UNIT)
         self.assertEqual((await ledger.stats(1, "all", T+100))["totals"]["messages"], 2)

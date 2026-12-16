@@ -3,7 +3,7 @@ import asyncio
 import json
 import time
 
-SLOTS = {"admin":"Hibiki管理者", "mod":"モデレーター"}
+SLOTS = {"admin":"Hibiki管理者", "mod":"運営サポート"}
 
 
 def categories():
@@ -17,7 +17,7 @@ def valid_role(guild, rid):
 
 
 def rows(c, guild):
-    return {slot:(int(role or 0), set(json.loads(scopes)), rev)
+    return {slot:(int(role or 0), set(json.loads(scopes)) & categories(), rev)
             for slot,role,scopes,rev in c.execute(
                 "SELECT slot,role,scopes,revision FROM hibiki_roles WHERE guild=?", (str(guild),))}
 

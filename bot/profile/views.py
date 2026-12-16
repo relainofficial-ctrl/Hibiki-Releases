@@ -32,7 +32,7 @@ async def show(i,target,detail=False,draft=None,base=None,as_public=False):
     async def switch(j):
         await j.response.defer()
         await show(j,target,not detail,draft,base,as_public)
-    view.button("基本カード" if detail else "詳細カード",switch)
+    view.button("基本カード" if detail else "詳細カード",switch,row=0)
     if preview:
         async def confirm(j):
             await j.response.defer()
@@ -42,18 +42,18 @@ async def show(i,target,detail=False,draft=None,base=None,as_public=False):
         view.button("変更を保存",confirm,primary=True)
         view.button("キャンセル",home)
     elif owner:
-        view.button("プロフィール編集",customize,primary=True)
-        view.button("公開・通知設定",preferences)
+        view.button("プロフィール編集",customize,0,primary=True)
+        view.button("公開・通知設定",preferences,0)
     extra=[discord.utils.escape_markdown(data.get("bio","")),data.get("honors","")]
     if not detail:
-        extra.extend(f"{k}　{v}" for k,v in data.get("summary",[]) if "順位" in k)
+        extra.extend(f"{k}　{v}" for k,v in data.get("summary",[]) if "順位" in k and len(data["summary"])>2)
         if "prestige" in data:
             extra.append(f"転生 {data['prestige']:,}回")
     caption="\n".join(filter(None,extra))
     lines=[str(data["name"]),caption]
     if "level" in data:
         lines.append(f"Lv.{data['level']}　{data['remaining']}")
-    lines.extend(f"{k}　{v}" for k,v in data.get("summary",[])+data["metrics"])
+    lines.extend(f"{k}　{v}" for k,v in data.get("summary",[])+data["metrics"] if f"{k}　{v}" not in extra)
     fallback=card(i.client,"プロフィール","\n".join(lines)[:4000])
     try:
         png = await app.renderer.image(target.id,owner,data,getattr(target,"display_avatar",None))

@@ -85,12 +85,13 @@ def products(items,unit,assets,states,columns=1):
         raise ValueError("columns")
     wide=columns==1
     width=960//columns
-    height=362 if wide else 558
+    height=338 if wide else 528
     im=Image.new("RGB",(960,((len(items)+columns-1)//columns)*height),NAVY)
     d=ImageDraw.Draw(im)
     for idx,item in enumerate(items):
         x,y=idx%columns*width,idx//columns*height
-        d.rounded_rectangle((x+7,y+6,x+width-8,y+height-7),22,CARD)
+        if not wide or idx%2:
+            d.rounded_rectangle((x+4,y+3,x+width-5,y+height-4),16,CARD)
         src=io.BytesIO(assets[item.code]) if item.code in assets else ASSETS/(item.asset+".png")
         box=(354,315) if wide else (width-40,182)
         with Image.open(src) as original:
@@ -100,7 +101,7 @@ def products(items,unit,assets,states,columns=1):
             im.paste(art,(x+20+(box[0]-art.width)//2,y+(height if wide else 212)//2-art.height//2),art)
         tone=tuple(max(145,b) for b in discord.Colour(COLORS[item.rarity]).to_rgb())
         left=x+(392 if wide else 22)
-        top=y+(53 if wide else 246)
+        top=y+(41 if wide else 222)
         limit=x+width-22-left
         text(d,left,top,item.name,54 if wide else 48,limit,WHITE,True)
         text(d,left,top+68,RARITY_JA[item.rarity],43,limit,tone,True)

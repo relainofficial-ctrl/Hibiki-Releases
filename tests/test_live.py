@@ -116,10 +116,10 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
     async def test_all_commands(self):
         async with LiveBot(self.config,90) as b:
             await b.load_modules()
-            self.assertFalse(b.moderation_verified)
+            self.assertFalse(b.intents.moderation)
             commands=b.tree.get_commands(guild=b.target)
             self.assertEqual({c.name for c in commands},EXPECTED)
-            self.assertEqual(len(b.actions),21)
+            self.assertEqual(len(b.actions),20)
             for cmd in b.actions.values():
                 with self.subTest(name=cmd.name):
                     user=Obj(id=42,display_name="日本語テスト長い名前"*4,bot=False)

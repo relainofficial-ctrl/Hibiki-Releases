@@ -297,7 +297,7 @@ class Permanent(IsolatedAsyncioTestCase):
         self.assertEqual(reached, (set(ADMIN.values())-{"システム"}) | {"詳細診断","更新"})
         self.msg.edit.assert_not_awaited()
 
-    async def test_all_21_from_standard_panels(self):
+    async def test_all_20_from_standard_panels(self):
         p=await self.app.apply(self.p)
         await self.app.views[p.id].children[-1].callback(self.i)
         settings=self.i.edit_original_response.await_args.kwargs["view"]
@@ -305,7 +305,7 @@ class Permanent(IsolatedAsyncioTestCase):
         view=self.i.edit_original_response.await_args.kwargs["view"]
         menu=view.children[0]
         from bot.panels import MAIN, NAMES
-        names={"admin","analytics","status","help","menu"}
+        names={"admin","status","help","menu"}
         self.assertFalse(set(MAIN) & {o.value for o in menu.options})
         for name in MAIN:
             await next(b for b in view.children if getattr(b,"label",None)==NAMES[name]).callback(self.i)
@@ -321,7 +321,7 @@ class Permanent(IsolatedAsyncioTestCase):
             self.assertLessEqual(len(panel.to_components()),5)
             names.add(opt.value)
         self.assertEqual(names,set(self.bot.actions))
-        self.assertEqual(len(names),21)
+        self.assertEqual(len(names),20)
 
     async def test_home_routes(self):
         from bot.panels import MAIN,NAMES
@@ -375,9 +375,8 @@ class Permanent(IsolatedAsyncioTestCase):
 
     async def test_guild_selectors(self):
         from bot.activity.panel import Edit
-        from bot.moderation.panel import Editor
         for dialog in (Edit(44,self.bot.get_cog("ActivityStats").ledger,"exclude"),
-                       Editor(44,self.bot.get_cog("Moderation"),"exclude")):
+                       ):
             self.assertEqual({x["component"]["type"] for x in dialog.to_dict()["components"]},{6,8})
             self.i.guild.owner_id = 99999
             self.assertFalse(await dialog.interaction_check(self.i))

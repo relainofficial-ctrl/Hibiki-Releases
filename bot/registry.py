@@ -8,7 +8,7 @@ from .config import ConfigError
 
 SLASH = frozenset("admin menu help ping".split())
 PANEL_ONLY = frozenset("status settings stats level prestige wallet daily mission shop "
-                       "inventory collection profile achievement title season rank analytics".split())
+                       "inventory collection profile achievement title season rank".split())
 ACTIONS = SLASH | PANEL_ONLY
 
 
