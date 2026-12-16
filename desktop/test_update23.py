@@ -50,7 +50,7 @@ class Update23(unittest.TestCase):
     def test_auth(self):
         key=self.root/"key.pub"
         key.write_text("ssh-ed25519 fake")
-        with patch.dict(os.environ,SystemRoot=str(self.root)),patch("connection.subprocess.run",return_value=Mock(returncode=0,stdout=b"ssh-ed25519 another\n")) as exe:
+        with patch("connection.subprocess.CREATE_NO_WINDOW",0,create=True),patch.dict(os.environ,SystemRoot=str(self.root)),patch("connection.subprocess.run",return_value=Mock(returncode=0,stdout=b"ssh-ed25519 another\n")) as exe:
             with self.assertRaisesRegex(ValueError,"未登録"):execute("ssh",["-i",str(key)],b"")
             self.assertEqual(exe.call_count,1)
     def test_pending(self):
